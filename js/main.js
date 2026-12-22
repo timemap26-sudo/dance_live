@@ -124,7 +124,7 @@ async function begin(asBot) {
     }
     if (stale()) { if (screen === 'home') closeCamera(video); return; }
     body.dataset.cam = 'on';
-    $('ptext').textContent = '第一次要下載約 20 MB，之後會快很多';
+    $('ptext').textContent = '第一次要下載約 10 MB，之後會快很多';
     try { await loadTracker(nPlayers(), (k) => !stale() && progress(k * 0.8)); } catch (e) {
       if (stale()) return;
       console.error(e);
