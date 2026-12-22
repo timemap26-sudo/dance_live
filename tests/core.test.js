@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { POSES, matchPose, limbAngles, mirrorLandmarks, skeleton, gradeOf, mirrorName } from '../js/poses.js';
 import { buildChart, coachAngles, Scorer, LEVELS } from '../js/chart.js';
-import { SONGS } from '../js/songs.js';
+import { SONGS, GENRES } from '../js/songs.js';
+import { contrast, roman } from '../js/songbook.js';
+import { makeStyles } from '../js/styles.js';
 import { fakeLandmarks } from '../js/bot.js';
 import { computeLayout, placement, coachSize, COACH_SPAN, COACH_TOP } from '../js/framing.js';
 
@@ -24,7 +26,7 @@ test('站著不動不會得分', () => {
 
 test('左右做反了不會是完美', () => {
   for (const k of Object.keys(POSES).filter((k) => mirrorName(k) !== k))
-    assert.ok(matchPose(read(POSES[mirrorName(k)].a), POSES[k], true).score < 0.64, k);
+    assert.ok(matchPose(read(POSES[mirrorName(k)].a), POSES[k], !POSES[k].feet).score < 0.64, k);
 });
 
 test('看不到的腿不計分', () => {
@@ -122,6 +124,7 @@ test('腳步動作：只做手、不動腳不會過關；出錯腳也不會', ()
   for (const [k, p] of STEPS) {
     const armsOnly = [...p.a.slice(0, 4), ...POSES.stand.a.slice(4)];
     assert.equal(gradeOf(matchPose(read(armsOnly), p).score).key, 'miss', `${k} 不動腳`);
+    if (mirrorName(k) === k) continue; // 馬步左右一樣
     const wrongFoot = [...p.a.slice(0, 4), ...POSES[mirrorName(k)].a.slice(4)];
     assert.ok(matchPose(read(wrongFoot), p).score < 0.64, `${k} 出錯腳`);
   }
@@ -146,9 +149,16 @@ test('向著鏡頭提膝（大腿角度失真）仍然算對', () => {
 });
 
 test('歌單：有 K-pop，每首的樂句與和弦齊全，K-pop 歌超過三分之一是腳步', () => {
-  assert.ok(SONGS.filter((s) => /K-pop/.test(s.mood)).length >= 3);
+  assert.ok(SONGS.filter((s) => /K-pop/.test(s.mood)).length >= 10);
+  assert.ok(SONGS.length >= 28);
+  const styles = [...Object.keys(makeStyles({})), 'disco', 'synth', 'latin'];
+  assert.equal(new Set(SONGS.map((s) => s.title)).size, SONGS.length);
+  assert.equal(new Set(SONGS.map((s) => s.form.join())).size, SONGS.length, '每首舞步都不同');
   assert.equal(new Set(SONGS.map((s) => s.id)).size, SONGS.length);
   for (const s of SONGS) {
+    assert.ok(GENRES[s.genre] && styles.includes(s.style), s.id);
+    const secs = ((s.form.length * 8 + 14) * 60) / s.bpm;
+    assert.ok(secs > 60 && secs < 85, `${s.id} ${secs.toFixed(0)} 秒`);
     const parts = s.parts.split(' ');
     assert.equal(parts.length, s.form.length, s.id);
     for (const p of parts) {
@@ -160,5 +170,15 @@ test('歌單：有 K-pop，每首的樂句與和弦齊全，K-pop 歌超過三�
       const { notes } = buildChart(s, lv);
       assert.ok(notes.filter((n) => POSES[n.pose].feet).length / notes.length > 0.35, `${s.id} ${lv}`);
     }
+  }
+});
+
+test('和弦級數換算；新歌的文字與底色對比足夠', () => {
+  assert.deepEqual(roman(43, 'I vi7 bVII IV7'), [[43, 'M'], [40, 'm7'], [41, 'M'], [36, 'M7']]);
+  assert.deepEqual(roman(38, 'V7 bVII7 i7').map(([, q]) => q), ['Mdom', 'Mdom', 'm7']);
+  for (const s of SONGS) {
+    assert.ok(contrast(s.look.on, s.look.bg) >= 3.3, `${s.id} ${contrast(s.look.on, s.look.bg).toFixed(1)}`);
+    assert.ok(contrast('#1d0710', s.look.accent) >= 4.5 || s.look.kind === 'hat', `${s.id} 按鈕`);
+    for (const chords of Object.values(s.chords)) for (const [r] of chords) assert.ok(r >= 34 && r <= 48, `${s.id} 低音 ${r}`);
   }
 });

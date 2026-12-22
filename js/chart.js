@@ -20,6 +20,16 @@ const PHRASES = {
   n: 'halfR . halfL . sweepL . discoR +discoL',
   o: 'kneeR . flickR . kneeL . flickL .',
   p: 'kickR . cross . kickL . dabR +hips',
+  q: 'starR . hips . starL +hips up .',
+  r: 'horse . punchR . horse . punchL +up',
+  s: 'pushR . pushL . tapR +tapL paw .',
+  t: 'paw . kneeR . paw +bloom kneeL .',
+  u: 'punchR +punchL punchR . starL . up +ring',
+  v: 'sweepR . pushL . sweepL . pushR +hips',
+  w: 'tapR . kneeR . tapL . kneeL +up',
+  x: 'flickR +flickL flickR . horse . vee +muscle',
+  y: 'halfR . halfL . pushR +pushL ring .',
+  z: 'kickR . starL . kickL . starR +paw',
 };
 
 export const LEVELS = {

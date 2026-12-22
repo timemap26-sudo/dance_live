@@ -1,5 +1,5 @@
 import { POSES, matchPose, gradeOf, mirrorLandmarks, limbAngles } from './poses.js';
-import { SONGS } from './songs.js';
+import { SONGS, GENRES } from './songs.js';
 import { renderSong } from './synth.js';
 import { buildChart, coachAngles, Scorer, LEVELS, INTRO_BEATS } from './chart.js';
 import { loadTracker, openCamera, closeCamera, cameraLive, track, stats } from './tracker.js';
@@ -27,17 +27,29 @@ const stars = (n) => `<span class="stars" role="img" aria-label="${n} 粒星">${
 const bestKey = (s, l) => `best:${s}:${l}`;
 
 function renderHome() {
-  $('songs').querySelectorAll('label').forEach((e) => e.remove());
-  $('songs').insertAdjacentHTML('beforeend', SONGS.map((s) => {
+  $('genres').innerHTML = Object.entries({ all: `全部 ${SONGS.length}`, ...GENRES }).map(([k, n]) => `<button type="button" data-g="${k}" aria-pressed="${k === genre}">${n}</button>`).join('');
+  $('list').innerHTML = SONGS.filter((s) => genre === 'all' || s.genre === genre).map((s) => {
     const b = +store.get(bestKey(s.id, opt.level), 0) || 0;
     return `<label style="--c:${s.look.bg};--co:${s.look.on}"><input type="radio" name="song" value="${s.id}"><span><b>${s.title}</b><small>${s.mood} <i>${s.bpm} 拍</i></small><em>${b ? `最高<br>${b}` : ''}</em></span></label>`;
-  }).join(''));
+  }).join('');
   for (const k of ['song', 'level', 'players', 'body']) {
     const e = document.querySelector(`input[name=${k}][value="${opt[k]}"]`);
     if (e) e.checked = true;
   }
   applyLook();
 }
+// 令已選的歌留在清單可見範圍
+function revealSong() {
+  const l = $('list'), e = l.querySelector(':checked')?.parentElement;
+  if (e) l.scrollTop = e.offsetTop - (l.clientHeight - e.offsetHeight) / 2;
+}
+let genre = 'all';
+$('genres').addEventListener('click', (e) => {
+  const g = e.target.dataset?.g;
+  if (!g) return;
+  genre = g; renderHome(); revealSong();
+  $('genres').querySelector(`[data-g=${g}]`).focus({ preventScroll: true });
+});
 function applyLook() {
   const l = song().look;
   for (const [k, v] of [['bg', l.bg], ['on', l.on], ['ink', l.ink], ['tile', l.tile], ['accent', l.kind === 'hat' ? '#fff0b8' : l.accent]]) body.style.setProperty('--' + k, v);
@@ -48,7 +60,7 @@ $('levels').insertAdjacentHTML('beforeend', Object.entries(LEVELS).map(([k, l]) 
 $('setup').addEventListener('change', (e) => {
   opt[e.target.name] = e.target.value;
   store.set('options', opt);
-  if (e.target.name === 'level') renderHome(); else applyLook();
+  if (e.target.name === 'level') { const y = $('list').scrollTop; renderHome(); $('list').scrollTop = y; } else applyLook();
 });
 $('setup').addEventListener('submit', (e) => { e.preventDefault(); begin(false); });
 $('demo').addEventListener('click', () => begin(true));
@@ -198,7 +210,7 @@ function goHome() {
   stopSong(); panel(''); phase = ''; game = null; people = [];
   closeCamera(video); body.dataset.cam = 'off';
   lock?.release?.().catch(() => {}); lock = null;
-  renderHome(); show('home');
+  renderHome(); show('home'); revealSong();
 }
 $('back').addEventListener('click', goHome);
 $('again').addEventListener('click', () => begin(bot));
@@ -401,6 +413,6 @@ if (new URLSearchParams(location.search).has('debug')) {
   window.danceLive = { stage, stats, get people() { return people; }, get game() { return game; }, get phase() { return phase; }, songTime, buffers, startSong, set inject(f) { inject = f; }, seek(t) { startAt = ctx.currentTime - t; } };
 }
 body.dataset.cam = 'off';
-renderHome(); placeCamera();
+renderHome(); revealSong(); placeCamera();
 document.fonts?.load('40px "Dela Gothic One"', '跳');
 requestAnimationFrame(frame);

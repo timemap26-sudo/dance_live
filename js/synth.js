@@ -2,8 +2,9 @@
 //（逐個樂句渲染再拼接，重複的樂句只算一次，所以快很多），
 // 遊戲途中就算骨架偵測佔用主執行緒，音樂也不會斷。
 import { INTRO_BEATS } from './chart.js';
+import { makeStyles } from './styles.js';
 
-const QUAL = { M: [0, 4, 7, 12], m: [0, 3, 7, 12], M7: [0, 4, 7, 11], m7: [0, 3, 7, 10] };
+const QUAL = { M: [0, 4, 7, 12], m: [0, 3, 7, 12], M7: [0, 4, 7, 11], Mdom: [0, 4, 7, 10], m7: [0, 3, 7, 10] };
 const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
 const RATE = 44100;
@@ -136,71 +137,20 @@ function renderPart(song, part, odd, seconds) {
   };
   const degree = (d) => song.key + song.scale[d % 5] + 12 * Math.floor(d / 5);
 
-  // 新歌的編曲。每個函式處理一個 16 分音符
-  const KPOP = {
-    candy({ s, t, beat, sub, root, q, big, brk, pre, odd, note }) {
-      if (sub === 0 && !(brk && beat % 2) && !(pre && odd && s >= 24)) kick(t);
-      if (sub === 0 && beat % 2) { clap(t, 0.45); if (big) snap(t); }
-      if (pre && odd && s >= 16) snare(t, 0.08 + (s - 16) * 0.018);
-      if (sub === 2) hat(t, true, 0.15); else if (!brk) hat(t, false, 0.07);
-      if ([0, 3, 6, 8, 11, 14].includes(s % 16)) bass(t, root + (s % 16 === 14 ? 12 : 0), s16 * 1.9, 0.36);
-      if ([0, 3, 6, 10, 12].includes(s % 16)) chord(t, root, q, 0.2, 'square', big ? 0.05 : 0.032, 2400);
-      if (s % 2 === 0) bell(t, root + 24 + QUAL[q][(s >> 1) % 4], big ? 0.04 : 0.026);
-      if (note) { vox(t, note, 0.24, big ? 0.17 : 0.13, big ? 'a' : 'o'); if (big) pluck(t, note + 12, 0.22, 0.06, 'square'); }
-      if (big && (s === 14 || s === 30)) hey(t);
-    },
-    trap({ s, t, beat, sub, root, q, big, brk, pre, odd, note }) {
-      const h = s % 16;
-      if ([0, 7, 10].includes(h) && !(brk && h)) { kick(t); sub808(t, root, h === 10 ? spb : spb * 1.3); }
-      if (sub === 0) snap(t, beat % 2 ? 0.4 : 0.15);
-      if (h === 8) { clap(t, 0.6); snare(t, 0.4); }
-      if (!brk) hat(t, false, s % 2 ? 0.07 : 0.14);
-      if (h >= 13 && !brk) hat(t + s16 / 2, false, 0.11);
-      if (pre && odd && s >= 16) snare(t, 0.08 + (s - 16) * 0.02);
-      if (big && [0, 3, 6].includes(h)) { chord(t, root, q, 0.22, 'sawtooth', 0.085, 3200); chord(t, root - 12, q, 0.2, 'square', 0.03, 1200); }
-      if (!big && h === 0) chord(t, root, q, spb * 1.8, 'sawtooth', 0.026, 900);
-      if (s % 4 === 2) pluck(t, root + 24 + (s % 8 === 2 ? 0 : big ? 7 : 1), 0.12, 0.05, 'square');
-      if (note) { if (big) { lead(t, note, 0.3, 0.07); vox(t, note, 0.28, 0.14, 'a'); } else vox(t, note, 0.16, 0.15, 'e'); }
-      if (big && (s === 12 || s === 28 || s === 30)) hey(t, 0.15);
-    },
-    edm({ s, t, beat, sub, root, q, big, brk, pre, odd, note }) {
-      if (sub === 0 && !(brk && beat % 4)) kick(t);
-      if (sub === 0 && beat % 2 && !brk) clap(t, 0.5);
-      if (pre && odd && s >= 16) snare(t, 0.08 + (s - 16) * 0.022);
-      if (sub === 2) hat(t, true, big ? 0.2 : 0.13); else if (big) hat(t, false, 0.07);
-      if (big) { if (sub) bass(t, root, s16 * 0.9, 0.36); } else if (s % 2 === 0) bass(t, root, s16 * 1.6, 0.3);
-      if (big && [0, 3, 6, 8, 11, 14].includes(s % 16)) { chord(t, root, q, 0.24, 'sawtooth', 0.085, 5200); chord(t, root + 12, q, 0.2, 'sawtooth', 0.03, 6000); }
-      if (!big && s % 8 === 0) chord(t, root, q, spb * 1.9, 'sawtooth', 0.034, pre ? 1000 + s * 60 : 1100);
-      if (!big && s % 2 === 0) pluck(t, root + 24 + QUAL[q][(s >> 1) % 3], 0.13, 0.045, 'square');
-      if (note) { vox(t, note, 0.22, big ? 0.16 : 0.13, big ? 'a' : 'o'); if (big) lead(t, note + 12, 0.18, 0.035); }
-      if (big && odd && (s === 26 || s === 30)) hey(t);
-    },
-    funk({ s, t, beat, sub, root, q, big, brk, note }) {
-      const h = s % 16;
-      if ([0, 6, 10].includes(h) || (sub === 0 && beat % 2 === 0)) kick(t, 0.85);
-      if (sub === 0 && beat % 2) { snare(t, 0.5); clap(t, 0.25); }
-      if ([7, 9, 15].includes(h)) snare(t, 0.1);
-      hat(t, h === 14, s % 2 ? 0.07 : 0.13);
-      const line = { 0: 0, 3: 0, 4: 12, 6: 10, 7: 12, 10: 0, 11: 3, 12: 5, 14: 7 };
-      if (line[h] !== undefined) bass(t, root + (q[0] === 'M' && line[h] === 3 ? 4 : line[h] === 10 && q === 'M7' ? 9 : line[h]), s16 * 1.2, 0.42);
-      if ([2, 5, 8, 11, 13].includes(h) && !brk) chord(t, root + 12, q, 0.08, 'square', 0.045, 2800);
-      if (big && [0, 6].includes(h)) chord(t, root, q, 0.25, 'sawtooth', 0.075, 3000);
-      if (note) lead(t, note + (big ? 0 : 12), 0.2, big ? 0.085 : 0.05);
-      if (brk && sub === 2) cow(t);
-      if (big && s === 30) hey(t);
-    },
-    bells({ s, t, beat, sub, root, q, big, brk, note }) {
-      if (sub === 0 && !(brk && beat % 2)) kick(t, 0.85);
-      if (sub === 0 && beat % 2) clap(t, 0.4);
-      if (s % 2 === 0) { hiss(t, 0.07, sub ? 0.09 : 0.17, 'highpass', 6500); hiss(t, 0.05, 0.08, 'bandpass', 5200, drums, 9); } // 雪橇鈴
-      if (s % 4 === 0) bass(t, root + (beat % 2 ? 7 : 0), spb * 0.6, 0.36);
-      if (sub === 2) chord(t, root, q, 0.16, 'triangle', 0.09, 2600);
-      if (big && s % 16 === 0) chord(t, root + 12, q, spb * 3, 'sawtooth', 0.02, 3000);
-      if (note) { bell(t, note, 0.13); if (big) vox(t, note, 0.26, 0.09, 'o'); }
-      if (!note && s % 4 === 2) bell(t, root + 24 + QUAL[q][beat % 3], 0.03);
-      if (big && s === 30) hey(t, 0.1);
-    },
+  const gtr = (t, m, len, v) => { // 失真電結他強力和弦
+    const w = ctx.createWaveShaper(); w.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * 6));
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 3400;
+    const mix = ctx.createGain(); mix.gain.value = 0.4;
+    mix.connect(w).connect(f).connect(env(t, v, 0.004, len, music));
+    for (const iv of [0, 7, 12]) osc('sawtooth', hz(m + iv), t, len + 0.05, mix, iv);
   };
+  const tom = (t, f, v = 0.6, len = 0.35) => { const o = osc('sine', f * 1.6, t, len + 0.05, env(t, v, 0.002, len, drums)); o.frequency.exponentialRampToValueAtTime(f, t + 0.06); hiss(t, 0.02, v * 0.3, 'lowpass', 900); };
+  const gong = (t, v = 0.2) => { for (const [f, k] of [[196, 1], [311, 0.6], [467, 0.45], [733, 0.25]]) osc('sine', f, t, 2, env(t, v * k, 0.004, 1.7, drums)); hiss(t, 0.7, v * 0.8, 'bandpass', 3200); };
+  const wail = (t, m, len, v) => { // 飄忽的特雷門琴
+    const o = osc('sine', hz(m) * 0.94, t, len + 0.05, env(t, v, 0.05, len, music)); o.frequency.linearRampToValueAtTime(hz(m), t + 0.09);
+    const l = ctx.createOscillator(), g = ctx.createGain(); l.frequency.value = 6; g.gain.value = hz(m) * 0.018; l.connect(g).connect(o.frequency); l.start(t); l.stop(t + len);
+  };
+  const STYLES = makeStyles({ spb, s16, QUAL, kick, snare, clap, hat, hiss, conga, cow, bass, chord, pluck, lead, vox, hey, sub808, snap, bell, gtr, tom, gong, wail, drums });
 
   if (part === 'intro') { // 鼓聲入，最後 4 拍倒數
   for (let b = 0; b < INTRO_BEATS; b++) {
@@ -225,10 +175,10 @@ function renderPart(song, part, odd, seconds) {
       const [root, q] = song.chords[part][Math.floor(s / 8)];
       const fill = odd && s >= 28;
       const note = s % 2 === 0 && mel[s >> 1] > '.' ? degree(+mel[s >> 1]) : null;
-      if (KPOP[song.style]) KPOP[song.style]({ s, t, beat, sub, root, q, big, brk, pre, odd, note });
+      if (STYLES[song.style]) STYLES[song.style]({ s, t, beat, sub, root, q, big, brk, pre, odd, note });
       else if (sub === 0 && !(brk && beat % 2)) kick(t);
       if (fill) snare(t, 0.22 + (s - 28) * 0.09);
-      if (KPOP[song.style]) continue;
+      if (STYLES[song.style]) continue;
       if (song.style === 'disco') {
         if (sub === 0 && beat % 2) clap(t);
         if (sub === 2) hat(t, true, 0.18); else if (!brk) hat(t, false, 0.09);

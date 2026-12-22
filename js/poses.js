@@ -62,6 +62,14 @@ export const POSES = {
   halfR: def('半圈', [54, -50, 138, 222], 'wide'),
   halfL: def('半圈', [138, 222, 54, -50], 'wide'),
   bloom: def('花托', [64, 214, 64, 214]),
+  starR: step('星星踢', [140, 140, 140, 140], 'kickR'),
+  starL: step('星星踢', [140, 140, 140, 140], 'kickL'),
+  horse: step('馬步', [54, -50, 54, -50], 'squat'),
+  punchR: def('出拳', [50, 190, 92, 92], 'lungeR'),
+  punchL: def('出拳', [92, 92, 50, 190], 'lungeL'),
+  pushR: def('推手', [-60, -75, 92, 92], 'wide'),
+  pushL: def('推手', [92, 92, -60, -75], 'wide'),
+  paw: def('貓爪', [62, 165, 62, 165], 'wide'),
   cross: def('交叉步', [66, 66, 66, 66], 'cross'),
 };
 
