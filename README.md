@@ -226,7 +226,7 @@ npm test
 | `js/figure.js`、`js/stage.js` | 教練角色與畫面 |
 | `js/main.js` | 遊戲流程 |
 
-網址加 `?debug` 會顯示偵測速度。改了介面文字後，要用 `tools/build-fonts.py` 重做字型子集。
+網址加 `?debug` 會顯示偵測速度。改了介面文字後，要用 `tools/build-fonts.py` 重做字型子集。分享預覽圖 `og.jpg` 由 `tools/build-og.cjs` 產生。
 
 ## 第三方
 
