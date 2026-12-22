@@ -11,6 +11,14 @@ h2,.go,#songs b{font-weight:800}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}
 :focus-visible{outline:4px solid var(--on);outline-offset:3px}
 [data-screen=game] :focus-visible,#panel :focus-visible,#result :focus-visible{outline-color:var(--accent)}
+/* 捲軸：深色圓軌配黃色滑塊。左邊 8px 透明，與內容隔開。
+   新版 Chrome 一見 scrollbar-color 就會忽略 ::-webkit-scrollbar，所以只給不支援後者的瀏覽器 */
+::-webkit-scrollbar{width:22px}
+::-webkit-scrollbar-button{display:none}
+::-webkit-scrollbar-track{margin-block:6px;background:var(--ink) padding-box;border:0 solid transparent;border-left-width:8px;border-radius:15px 7px 7px 15px/7px}
+::-webkit-scrollbar-thumb{min-height:44px;background:var(--accent) padding-box;border:3px solid transparent;border-left-width:11px;border-radius:15px 7px 7px 15px/7px}
+::-webkit-scrollbar-thumb:active{background-color:#fff}
+@supports not selector(::-webkit-scrollbar){*{scrollbar-color:var(--accent) var(--ink)}}
 #stage,#video{position:fixed;inset:0}
 #video{object-fit:contain;transform:scaleX(-1);background:var(--ink);visibility:hidden}
 #stage{width:100%;height:100%;pointer-events:none}
