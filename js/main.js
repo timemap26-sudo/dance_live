@@ -4,6 +4,7 @@ import { buildChart, coachAngles, Scorer, LEVELS, INTRO_BEATS } from './chart.js
 import { loadTracker, openCamera, closeCamera, cameraLive, track, stats } from './tracker.js';
 import { fakeLandmarks } from './bot.js';
 import { Stage } from './stage.js';
+import { placement, PLACE_TEXT } from './framing.js';
 
 const $ = (id) => document.getElementById(id);
 const body = document.body, video = $('video');
@@ -151,7 +152,7 @@ async function begin(asBot) {
   game = {
     song: s, chart, holds: [0, 0], ok: [false, false],
     scorers: Array.from({ length: nPlayers() }, () => new Scorer(chart.notes)),
-    results: {}, photos: [],
+    results: {}, photos: [], edge: [],
   };
   if (bot) startSong(); else { phase = 'ready'; lastTick = 0; }
 }
@@ -219,11 +220,11 @@ function snapshot(quality, gold, t) {
   const value = quality + (gold ? 1 : 0);
   if ((game.photos[slot]?.value ?? 0) >= value) return;
   const c = game.photos[slot]?.canvas ?? document.createElement('canvas');
-  c.width = c.height = 480;
-  const vw = video.videoWidth, vh = video.videoHeight, k = 480 / Math.min(vw, vh);
+  const vw = video.videoWidth, vh = video.videoHeight, k = 640 / Math.max(vw, vh);
+  c.width = Math.round(vw * k); c.height = Math.round(vh * k);
   const g = c.getContext('2d');
-  g.translate(240, 240); g.scale(-k, k);
-  g.drawImage(video, -vw / 2, -vh / 2);
+  g.translate(c.width, 0); g.scale(-k, k);
+  g.drawImage(video, 0, 0);
   game.photos[slot] = { canvas: c, value };
 }
 
@@ -260,14 +261,19 @@ const inFrame = (p) => {
 function tickReady(dt) {
   const n = nPlayers();
   let hint = '';
+  const moves = [];
   for (let i = 0; i < n; i++) {
     const p = people[i], who = n > 1 ? `玩家 ${i + 1}：` : '';
     game.ok[i] = !!p && inFrame(p);
-    const up = game.ok[i] && raised(p, 0) && raised(p, 1);
+    const place = (moves[i] = p ? placement(p.pts, aspect, i, n, upper()) : '');
+    // 舉手時雙手也要在畫面內，這樣開始後才不會出鏡
+    const up = game.ok[i] && raised(p, 0) && raised(p, 1) && [15, 16].every((k) => p.pts[k].y > -0.02);
     game.holds[i] = Math.max(0, Math.min(1, game.holds[i] + (up ? dt / 0.9 : -dt * 2)));
+    if (place) hint ||= who + PLACE_TEXT[place];
     if (!game.ok[i]) hint ||= !p ? `${who}站到鏡頭前面` : upper() ? `${who}調整 iPad，要看到頭和腰` : `${who}退後一點，要看到頭和腳`;
   }
-  tip(hint || '舉高雙手開始');
+  moves.forEach((d, i) => stage.drawMove(i, n, d, song().look));
+  tip(!hint ? '舉高雙手開始' : game.ok.slice(0, n).every(Boolean) ? `${hint}，然後舉高雙手` : hint);
   if (game.holds.slice(0, n).every((h) => h >= 1)) { blip([660, 880, 1320]); game.holds = [0, 0]; startSong(); }
 }
 function tickResult(dt) {
@@ -285,10 +291,11 @@ function tickResult(dt) {
 // ---------- 主迴圈 ----------
 let lastTick = 0;
 let inject = null; // 只供 ?debug 測試
+function setAspect(a) { aspect = a; if (stage.setAspect(a)) placeCamera(); }
 function sense(t) {
   if (inject) { people = inject(); return true; }
   if (bot) {
-    aspect = stage.cam.w / stage.cam.h;
+    setAspect(4 / 3);
     const a = coachAngles(game.chart.notes, POSES, t - LATENCY - 0.05, game.chart.spb);
     const make = (cx) => { const pts = mirrorLandmarks(fakeLandmarks(a, aspect, cx, Math.min(0.66, aspect * (nPlayers() > 1 ? 0.5 : 0.85))), aspect); return { pts, angles: limbAngles(pts), size: 0.4 }; };
     people = nPlayers() === 2 ? [make(0.26), make(0.74)] : [make(0.5)];
@@ -296,7 +303,7 @@ function sense(t) {
   }
   if (!cameraLive()) return false;
   const got = track(video, nPlayers());
-  if (got) { people = got; aspect = video.videoWidth / video.videoHeight; }
+  if (got) { people = got; setAspect(video.videoWidth / video.videoHeight); }
   return !!got;
 }
 
@@ -311,18 +318,29 @@ function tickPlay() {
       if (r.grade.key === 'perfect') { blip(r.note.gold ? [880, 1175, 1568, 2093] : [1175, 1568]); snapshot(r.quality, r.note.gold, t); }
     }
   });
+  const moves = [];
   if (!bot) {
     const lost = people.length === 0 || people.some((p) => !p);
     game.gone = lost ? (game.gone ?? t) : null;
-    tip(lost && t - game.gone > 1.2 ? '看不到你，站回鏡頭前面' : '');
+    // 快要出鏡超過 0.7 秒才提示，避免一個側步就彈出來
+    const n = scorers.length;
+    let text = '';
+    for (let i = 0; i < n; i++) {
+      const d = people[i] ? placement(people[i].pts, aspect, i, n, upper(), true) : '';
+      if (!d) { game.edge[i] = null; continue; }
+      game.edge[i] ??= t;
+      if (t - game.edge[i] > 0.7) { moves.push([i, d]); text ||= (n > 1 ? `玩家 ${i + 1}：` : '') + PLACE_TEXT[d]; }
+    }
+    tip(lost && t - game.gone > 1.2 ? '看不到你，站回鏡頭前面' : text);
   } else if (t > 6) tip('');
   const beat = Math.max(0, t / chart.spb);
   const target = chart.notes[Math.min(chart.notes.length - 1, scorers[0].next)];
   const goal = target && target.t - t < 0.6 ? POSES[target.pose].a : null;
   stage.drawStage(stage.coach, s.look, coachAngles(chart.notes, POSES, t, chart.spb), beat);
-  if (bot) { stage.c.fillStyle = s.look.ink; const r = stage.cam; stage.c.fillRect(r.x, r.y, r.w, r.h); }
+  if (bot) { stage.c.fillStyle = s.look.ink; const r = stage.view; stage.c.fillRect(r.x, r.y, r.w, r.h); }
   people.forEach((p, i) => stage.drawPlayer(i, p, aspect, goal, s.look, upper()));
-  if (scorers.length === 2) { const r = stage.cam; stage.c.fillStyle = '#ffffff'; stage.c.fillRect(r.x + r.w / 2 - 2, r.y, 4, r.h); }
+  if (scorers.length === 2) { const r = stage.view; stage.c.fillStyle = '#ffffff'; stage.c.fillRect(r.x + r.w / 2 - 2, r.y, 4, r.h); }
+  moves.forEach(([i, d]) => stage.drawMove(i, scorers.length, d, s.look));
   stage.drawLane(chart, t, s.look, game.results);
   const left = INTRO_BEATS - beat;
   if (left > 0 && left <= 4) stage.count(left <= 1 ? '跳！' : Math.ceil(left) - 1, 1 - (left % 1 || 1), s.look);
@@ -368,11 +386,12 @@ function idle(now, r, split = null, left = false) {
 
 const root = document.documentElement;
 function placeCamera() {
-  const r = stage.cam;
-  Object.assign(video.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
+  const r = stage.cam, v = stage.view;
+  Object.assign(video.style, { left: v.x + 'px', top: v.y + 'px', width: v.w + 'px', height: v.h + 'px' });
   for (const [k, v] of Object.entries({ cx: r.x, cy: r.y, cw: r.w, ch: r.h })) root.style.setProperty('--' + k, v + 'px');
 }
 addEventListener('resize', () => { stage.resize(); placeCamera(); });
+video.addEventListener('resize', () => video.videoWidth && setAspect(video.videoWidth / video.videoHeight));
 
 if (new URLSearchParams(location.search).has('debug')) {
   const e = document.body.appendChild(document.createElement('pre'));

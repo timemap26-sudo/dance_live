@@ -12,7 +12,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-
 :focus-visible{outline:4px solid var(--on);outline-offset:3px}
 [data-screen=game] :focus-visible,#panel :focus-visible,#result :focus-visible{outline-color:var(--accent)}
 #stage,#video{position:fixed;inset:0}
-#video{object-fit:cover;transform:scaleX(-1);background:var(--ink);visibility:hidden}
+#video{object-fit:contain;transform:scaleX(-1);background:var(--ink);visibility:hidden}
 #stage{width:100%;height:100%;pointer-events:none}
 body[data-cam=on]:not([data-screen=home]) #video{visibility:visible}
 main,section{display:none;position:fixed;inset:0}
@@ -81,9 +81,9 @@ h2{font-size:32px;line-height:1.15}
 .row .big .stars{font-size:32px}
 .row em{font:700 15px var(--t);background:var(--accent);color:#1d0710;border-radius:8px;padding:5px 10px}
 .row p{margin-top:8px;font-weight:600;display:flex;flex-wrap:wrap;gap:4px 18px}
-#photos{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:18px}
+#photos{display:grid;align-items:center;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:18px}
 #photos:empty{display:none}
-#photos img{width:100%;aspect-ratio:1;object-fit:cover;border:4px solid #fff;border-radius:6px;display:block;-webkit-user-select:auto;user-select:auto}
+#photos img{width:100%;height:auto;border:4px solid #fff;border-radius:6px;display:block;-webkit-user-select:auto;user-select:auto}
 .acts{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:22px}
 .acts button{position:relative;overflow:hidden;min-height:76px;font-size:22px;border-radius:16px}
 .acts i{position:absolute;inset:0;background:#5cff8f;transform:scaleX(0);transform-origin:0 0}

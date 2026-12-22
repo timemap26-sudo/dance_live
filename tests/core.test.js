@@ -4,6 +4,7 @@ import { POSES, matchPose, limbAngles, mirrorLandmarks, skeleton, gradeOf, mirro
 import { buildChart, coachAngles, Scorer, LEVELS } from '../js/chart.js';
 import { SONGS } from '../js/songs.js';
 import { fakeLandmarks } from '../js/bot.js';
+import { computeLayout, placement, coachSize, COACH_SPAN, COACH_TOP } from '../js/framing.js';
 
 const read = (a, aspect = 4 / 3) => limbAngles(mirrorLandmarks(fakeLandmarks(a, aspect), aspect));
 
@@ -76,4 +77,40 @@ test('跟著教練跳，遲 0.2 秒仍可拿 5 星；不動則 0 分', () => {
     assert.equal(sc.next, sc.notes.length);
     assert.equal(play(s, lv, 0, true).score, 0);
   }
+});
+
+const SCREENS = [[1180, 820], [820, 1180], [1080, 734], [1366, 1024], [1024, 1366], [744, 1133], [390, 760], [844, 390]];
+
+test('任何螢幕和鏡頭比例：鏡頭畫面都完整顯示、不裁切、不重疊', () => {
+  for (const [W, H] of SCREENS) for (const a of [4 / 3, 3 / 4, 16 / 9, 9 / 16]) for (const n of [1, 2]) {
+    const { view, cam, coach, lane } = computeLayout(W, H, a, n), id = `${W}x${H} ${a.toFixed(2)} ${n}P`;
+    assert.ok(Math.abs(view.w / view.h - a) < 0.01, `${id} 比例`);
+    assert.ok(view.x >= cam.x - 1 && view.x + view.w <= cam.x + cam.w + 1 && view.y >= cam.y - 1 && view.y + view.h <= cam.y + cam.h + 1, `${id} 出界`);
+    assert.ok(cam.x + cam.w <= W && cam.y + cam.h <= lane.y, id);
+    assert.ok(cam.x >= coach.w || cam.y >= coach.h, `${id} 與教練重疊`);
+    assert.ok(coach.w > 80 && coach.h > 80, `${id} 教練太小`);
+  }
+});
+
+test('教練做任何動作都不會超出自己的格子', () => {
+  const pad = 0.065; // 手套連白邊
+  for (const [k, p] of Object.entries(POSES)) for (const lean of [-0.05, 0, 0.05]) {
+    const j = Object.values(skeleton(p.a, lean));
+    assert.ok(Math.max(...j.map((q) => Math.abs(q.x))) + pad <= COACH_SPAN / 2 + 1e-3, `${k} 闊度`);
+    assert.ok(-Math.min(...j.map((q) => q.y)) + pad <= COACH_TOP, `${k} 高度`);
+  }
+  assert.ok(coachSize(300, 600) * COACH_SPAN <= 300);
+  assert.ok(coachSize(900, 300) * COACH_TOP <= 270);
+});
+
+test('站位提示：中間不提示，靠邊提示走回來，太近提示退後', () => {
+  const at = (cx, size = 0.7, a = 4 / 3, live = false) => placement(mirrorLandmarks(fakeLandmarks(POSES.stand.a, a, cx, size), a), a, 0, 1, false, live);
+  assert.equal(at(0.5), '');
+  assert.equal(at(0.12), 'right');
+  assert.equal(at(0.88), 'left');
+  assert.equal(at(0.5, 0.92, 9 / 16), 'back');
+  assert.equal(at(0.3, 0.7, 4 / 3, true), '');
+  // 站在中間跳任何動作，途中都不應彈出提示
+  for (const [k, p] of Object.entries(POSES))
+    assert.equal(placement(mirrorLandmarks(fakeLandmarks(p.a, 4 / 3, 0.5, 0.75), 4 / 3), 4 / 3, 0, 1, false, true), '', k);
 });

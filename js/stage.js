@@ -1,6 +1,7 @@
 // 全畫面 canvas：舞台、教練、玩家骨架、節奏列、特效。
 import { POSES, skeleton, matchPose } from './poses.js';
 import { drawCoach, drawPicto } from './figure.js';
+import { computeLayout, coachSize } from './framing.js';
 
 const FONT = '"Dela Gothic One","PingFang TC","Noto Sans TC",sans-serif';
 const BONES = [[11, 13, 0], [13, 15, 1], [12, 14, 2], [14, 16, 3], [23, 25, 4], [25, 27, 5], [24, 26, 6], [26, 28, 7]];
@@ -11,7 +12,7 @@ export class Stage {
     this.cv = canvas; this.c = canvas.getContext('2d');
     this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.trails = [[], []]; this.pops = []; this.bits = [];
-    this.players = 1;
+    this.players = 1; this.aspect = 4 / 3;
     this.resize();
   }
   resize() {
@@ -20,20 +21,12 @@ export class Stage {
     this.cv.width = Math.round(this.W * d); this.cv.height = Math.round(this.H * d);
     this.layout();
   }
-  layout() {
-    const { W, H } = this;
-    const lane = Math.round(Math.max(96, Math.min(168, H * 0.19)));
-    const top = H - lane;
-    this.lane = { x: 0, y: top, w: W, h: lane };
-    if (W > H) {
-      const cw = Math.round(W * (this.players === 2 ? 0.3 : 0.38));
-      this.coach = { x: 0, y: 0, w: cw, h: top };
-      this.cam = { x: cw, y: 0, w: W - cw, h: top };
-    } else {
-      const ch = Math.round(top * 0.4);
-      this.coach = { x: 0, y: 0, w: W, h: ch };
-      this.cam = { x: 0, y: ch, w: W, h: top - ch };
-    }
+  layout() { Object.assign(this, computeLayout(this.W, this.H, this.aspect, this.players)); }
+  // 影片比例改變（例如轉動 iPad）時重新排版；有改變才回傳 true
+  setAspect(a) {
+    if (!(a > 0) || Math.abs(a - this.aspect) < 0.01) return false;
+    this.aspect = a; this.layout();
+    return true;
   }
   begin() {
     const { c, d } = this;
@@ -48,7 +41,7 @@ export class Stage {
     c.beginPath(); c.rect(r.x, r.y, r.w, r.h); c.clip();
     c.fillStyle = look.bg; c.fillRect(r.x, r.y, r.w, r.h);
     const cx = r.x + r.w * at, fy = r.y + r.h * foot, hy = fy - r.h * 0.18;
-    const s = tall ?? Math.min(r.h * 0.74, r.w * 1.12);
+    const s = tall ?? coachSize(r.w, r.h);
     const R = Math.hypot(r.w, r.h), oy = fy - s * 0.55;
     c.fillStyle = look.ray;
     const spin = this.calm ? 0 : beat * 0.05;
@@ -85,16 +78,16 @@ export class Stage {
 
   // 首頁和成績頁：整個畫面就是舞台，教練站在沒有文字的一邊
   drawHero(r, look, angles, beat, landscape, left, scroll = 0) {
-    if (landscape) this.drawStage(r, look, angles, beat, left ? 0.24 : 0.77, 0.9, left ? Math.min(r.h * 0.7, r.w * 0.42) : Math.min(r.h * 0.76, r.w * 0.5), left ? null : (x) => x < r.w * 0.62);
+    if (landscape) this.drawStage(r, look, angles, beat, left ? 0.24 : 0.77, 0.9, left ? Math.min(r.h * 0.7, r.w * 0.42) : Math.min(r.h * 0.76, r.w * 0.43), left ? null : (x) => x < r.w * 0.62);
     else {
       this.c.fillStyle = look.floor; this.c.fillRect(r.x, r.y, r.w, r.h);
       this.drawStage({ ...r, y: r.y - scroll }, look, angles, beat, 0.5, 0.36, Math.min(r.h * 0.29, r.w * 0.8), (x, y) => y > r.h * 0.4);
     }
   }
 
-  // 影片以 cover 方式鋪滿鏡頭區；關節點用同一換算
+  // 關節點 → 畫面座標，與完整顯示的影片對齊
   mapper(aspect) {
-    const r = this.cam, k = Math.max(r.h, r.w / aspect);
+    const r = this.view, k = Math.min(r.h, r.w / aspect);
     const dx = r.x + (r.w - aspect * k) / 2, dy = r.y + (r.h - k) / 2;
     return { k, at: (p) => ({ x: p.x * k + dx, y: p.y * k + dy }) };
   }
@@ -102,7 +95,7 @@ export class Stage {
   drawPlayer(i, person, aspect, target, look, upper) {
     const tr = this.trails[i];
     if (!person) { tr.length = 0; return; }
-    const { c } = this, m = this.mapper(aspect), r = this.cam;
+    const { c } = this, m = this.mapper(aspect), r = this.view;
     const limbs = target ? matchPose(person.angles, target, upper).limbs : [];
     const P = person.pts.map(m.at);
     const w = Math.max(7, m.k * Math.min(0.03, person.size * 0.075));
@@ -138,7 +131,7 @@ export class Stage {
 
   // 站位提示框
   drawGuide(players, ok, upper, holds, look) {
-    const { c, cam: r } = this;
+    const { c, view: r } = this;
     for (let i = 0; i < players; i++) {
       const w = r.w / players, cx = r.x + w * (i + 0.5);
       const h = Math.min(r.h * (upper ? 1.35 : 0.84), w * 1.5);
@@ -193,8 +186,25 @@ export class Stage {
     c.strokeStyle = '#ffffff'; c.lineWidth = 5 + pulse * 4; c.beginPath(); c.arc(hx, cy, rad * (1 + pulse * 0.08), 0, 7); c.stroke();
   }
 
+  // 走位箭頭：兩米外也看得到
+  drawMove(i, players, dir, look) {
+    if (dir !== 'left' && dir !== 'right') return;
+    const { c, view: r } = this, s = Math.min(r.h * 0.2, (r.w / players) * 0.3);
+    const nudge = this.calm ? 0 : Math.abs(Math.sin(performance.now() / 260)) * s * 0.2;
+    c.save();
+    c.translate(r.x + (r.w * (i + 0.5)) / players, r.y + r.h * 0.5);
+    if (dir === 'left') c.scale(-1, 1);
+    c.translate(nudge, 0);
+    c.beginPath();
+    for (const [x, y] of [[-1, -0.3], [0.1, -0.3], [0.1, -0.75], [1, 0], [0.1, 0.75], [0.1, 0.3], [-1, 0.3]]) c.lineTo(x * s, y * s);
+    c.closePath(); c.lineJoin = 'round';
+    c.lineWidth = s * 0.2; c.strokeStyle = look.ink; c.stroke();
+    c.fillStyle = look.tile; c.fill();
+    c.restore();
+  }
+
   pop(player, players, grade, combo, gold, look) {
-    const r = this.cam, x = r.x + (r.w * (player + 0.5)) / players;
+    const r = this.view, x = r.x + (r.w * (player + 0.5)) / players;
     const y = r.y + r.h * (r.w / players < 480 ? 0.34 : 0.2);
     const color = { perfect: '#ffd52e', great: GOOD, ok: '#ffffff', miss: '#c9c9d4' }[grade.key];
     this.pops = this.pops.filter((p) => p.player !== player);
@@ -235,7 +245,7 @@ export class Stage {
     c.fillStyle = color; c.fillText(text, x, y);
   }
   count(n, frac, look) {
-    const r = this.cam, { c } = this;
+    const r = this.view, { c } = this;
     c.save(); c.translate(r.x + r.w / 2, r.y + r.h / 2);
     const z = this.calm ? 1 : 1.35 - frac * 0.35; c.scale(z, z);
     this.word(String(n), 0, 0, Math.min(r.w, r.h) * 0.42, look.tile, look.ink);

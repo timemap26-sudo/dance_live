@@ -64,8 +64,12 @@ export async function openCamera(video) {
   if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('no camera api'), { name: 'NotSupportedError' });
   stream = await navigator.mediaDevices.getUserMedia({
     audio: false,
-    video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+    // 640×480 是 iPad 鏡頭的原生 4:3 格式；其他尺寸可能要裁切鏡頭畫面才得到
+    video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, resizeMode: { ideal: 'none' }, frameRate: { ideal: 30 } },
   });
+  // 鏡頭可變焦的話，用最闊的視角
+  const cam = stream.getVideoTracks()[0], zoom = cam.getCapabilities?.().zoom;
+  if (zoom?.min) await cam.applyConstraints({ advanced: [{ zoom: zoom.min }] }).catch(() => {});
   video.srcObject = stream;
   await video.play();
 }
