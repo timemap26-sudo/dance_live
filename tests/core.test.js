@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { POSES, matchPose, limbAngles, mirrorLandmarks, skeleton, gradeOf, mirrorName } from '../js/poses.js';
@@ -219,4 +220,14 @@ test('作曲器：結果固定、副歌旋律各不相同、強拍落在和弦�
   // 固定值：若有人改動作曲器而令已發佈的歌變樣，這裡會提醒
   const find = (id) => SONGS.find((s) => s.id === id);
   assert.deepEqual([find('berry').lead.c, find('panda').form.join(' ')], PINNED);
+});
+
+test('分享預覽：圖片存在、尺寸與標籤相符、歌曲數目沒有過時', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const og = (k) => html.match(new RegExp(`property="og:${k}" content="([^"]+)"`))[1];
+  const img = readFileSync(new URL('../' + og('image').split('/dance_live/')[1].split('?')[0], import.meta.url));
+  let i = 2; // 找 JPEG 的 SOF 標記，讀出高和闊
+  while (img[i + 1] < 0xc0 || img[i + 1] > 0xc2) i += 2 + img.readUInt16BE(i + 2);
+  assert.deepEqual([img.readUInt16BE(i + 7), img.readUInt16BE(i + 5)], [+og('image:width'), +og('image:height')]);
+  assert.ok(og('description').startsWith(`${SONGS.length} 首歌`));
 });
