@@ -1,5 +1,6 @@
 import { POSES, matchPose, gradeOf, mirrorLandmarks, limbAngles } from './poses.js';
-import { SONGS, renderSong } from './songs.js';
+import { SONGS } from './songs.js';
+import { renderSong } from './synth.js';
 import { buildChart, coachAngles, Scorer, LEVELS, INTRO_BEATS } from './chart.js';
 import { loadTracker, openCamera, closeCamera, cameraLive, track, stats } from './tracker.js';
 import { fakeLandmarks } from './bot.js';
@@ -15,7 +16,7 @@ const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('dance-live:' + k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('dance-live:' + k, JSON.stringify(v)); } catch { /* 私密瀏覽 */ } },
 };
-const opt = { song: 'disco', level: 'easy', players: '1', body: 'full', ...store.get('options', {}) };
+const opt = { song: 'candy', level: 'easy', players: '1', body: 'full', ...store.get('options', {}) };
 const song = () => SONGS.find((s) => s.id === opt.song) ?? SONGS[0];
 const nPlayers = () => +opt.players;
 const upper = () => opt.body === 'upper';
@@ -29,7 +30,7 @@ function renderHome() {
   $('songs').querySelectorAll('label').forEach((e) => e.remove());
   $('songs').insertAdjacentHTML('beforeend', SONGS.map((s) => {
     const b = +store.get(bestKey(s.id, opt.level), 0) || 0;
-    return `<label style="--c:${s.look.bg};--co:${s.look.on}"><input type="radio" name="song" value="${s.id}"><span><b>${s.title}</b><small>${s.mood}，每分鐘 ${s.bpm} 拍</small><em>${b ? `最高<br>${b}` : ''}</em></span></label>`;
+    return `<label style="--c:${s.look.bg};--co:${s.look.on}"><input type="radio" name="song" value="${s.id}"><span><b>${s.title}</b><small>${s.mood} <i>${s.bpm} 拍</i></small><em>${b ? `最高<br>${b}` : ''}</em></span></label>`;
   }).join(''));
   for (const k of ['song', 'level', 'players', 'body']) {
     const e = document.querySelector(`input[name=${k}][value="${opt[k]}"]`);
@@ -309,7 +310,7 @@ function sense(t) {
 
 function tickPlay() {
   const { chart, scorers, song: s } = game, t = songTime();
-  if (sense(t)) scorers.forEach((sc, i) => people[i] && sc.sample(t - LATENCY, (n) => matchPose(people[i].angles, POSES[n.pose].a, upper()).score));
+  if (sense(t)) scorers.forEach((sc, i) => people[i] && sc.sample(t - LATENCY, (n) => matchPose(people[i].angles, POSES[n.pose], upper()).score));
   scorers.forEach((sc, i) => {
     for (const r of sc.settle(t - LATENCY, gradeOf)) {
       if (!i || (game.results[r.note.id]?.value ?? 0) < r.grade.value) game.results[r.note.id] = r.grade;
@@ -335,7 +336,7 @@ function tickPlay() {
   } else if (t > 6) tip('');
   const beat = Math.max(0, t / chart.spb);
   const target = chart.notes[Math.min(chart.notes.length - 1, scorers[0].next)];
-  const goal = target && target.t - t < 0.6 ? POSES[target.pose].a : null;
+  const goal = target && target.t - t < 0.6 ? POSES[target.pose] : null;
   stage.drawStage(stage.coach, s.look, coachAngles(chart.notes, POSES, t, chart.spb), beat);
   if (bot) { stage.c.fillStyle = s.look.ink; const r = stage.view; stage.c.fillRect(r.x, r.y, r.w, r.h); }
   people.forEach((p, i) => stage.drawPlayer(i, p, aspect, goal, s.look, upper()));

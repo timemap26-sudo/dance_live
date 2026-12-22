@@ -11,6 +11,15 @@ const PHRASES = {
   f: 'kickR . hips . kickL +hips vee +up',
   g: 'discoR . hips . slideL . up .',
   h: 'muscle . up +muscle waveL . waveR +plane',
+  // 腳步樂句（第 0、4 拍一定有腳步，所以「輕鬆」也跳得到）
+  i: 'tapR . tapL . kneeR +hips kneeL .',
+  j: 'dabR . dabL . kneeL . bloom +up',
+  k: 'flickR . flickL . tapL +cross vee +cross',
+  l: 'sweepR . sweepL . kneeR +muscle up .',
+  m: 'tapR +tapL tapR +tapL kneeL . up +bloom',
+  n: 'halfR . halfL . sweepL . discoR +discoL',
+  o: 'kneeR . flickR . kneeL . flickL .',
+  p: 'kickR . cross . kickL . dabR +hips',
 };
 
 export const LEVELS = {

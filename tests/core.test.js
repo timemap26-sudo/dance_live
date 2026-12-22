@@ -11,26 +11,26 @@ const read = (a, aspect = 4 / 3) => limbAngles(mirrorLandmarks(fakeLandmarks(a, 
 test('做對每個姿勢 = 完美（包括鏡像與影片比例換算）', () => {
   for (const aspect of [4 / 3, 3 / 4, 16 / 9])
     for (const [k, p] of Object.entries(POSES))
-      assert.ok(matchPose(read(p.a, aspect), p.a).score > 0.98, `${k} @${aspect}`);
+      assert.ok(matchPose(read(p.a, aspect), p).score > 0.98, `${k} @${aspect}`);
 });
 
 test('站著不動不會得分', () => {
   for (const [k, p] of Object.entries(POSES)) {
     if (k === 'stand') continue;
     for (const upper of [true, false])
-      assert.equal(gradeOf(matchPose(read(POSES.stand.a), p.a, upper).score).key, 'miss', `${k} upper=${upper}`);
+      assert.equal(gradeOf(matchPose(read(POSES.stand.a), p, upper).score).key, 'miss', `${k} upper=${upper}`);
   }
 });
 
 test('左右做反了不會是完美', () => {
   for (const k of Object.keys(POSES).filter((k) => mirrorName(k) !== k))
-    assert.ok(matchPose(read(POSES[mirrorName(k)].a), POSES[k].a, true).score < 0.64, k);
+    assert.ok(matchPose(read(POSES[mirrorName(k)].a), POSES[k], true).score < 0.64, k);
 });
 
 test('看不到的腿不計分', () => {
   const lm = fakeLandmarks(POSES.plane.a, 4 / 3);
   for (let i = 25; i < 33; i++) lm[i].visibility = 0.1;
-  const m = matchPose(limbAngles(mirrorLandmarks(lm, 4 / 3)), POSES.plane.a);
+  const m = matchPose(limbAngles(mirrorLandmarks(lm, 4 / 3)), POSES.plane);
   assert.equal(m.limbs[4], null);
   assert.ok(m.score > 0.98);
 });
@@ -64,7 +64,7 @@ function play(song, level, delay, still = false) {
   const sc = new Scorer(notes);
   for (let t = 0; t < length; t += 1 / 30) {
     const ang = read(still ? POSES.stand.a : coachAngles(notes, POSES, t - delay, spb));
-    sc.sample(t, (n) => matchPose(ang, POSES[n.pose].a).score);
+    sc.sample(t, (n) => matchPose(ang, POSES[n.pose]).score);
     sc.settle(t, gradeOf);
   }
   return sc;
@@ -113,4 +113,52 @@ test('站位提示：中間不提示，靠邊提示走回來，太近提示退�
   // 站在中間跳任何動作，途中都不應彈出提示
   for (const [k, p] of Object.entries(POSES))
     assert.equal(placement(mirrorLandmarks(fakeLandmarks(p.a, 4 / 3, 0.5, 0.75), 4 / 3), 4 / 3, 0, 1, false, true), '', k);
+});
+
+const STEPS = Object.entries(POSES).filter(([, p]) => p.feet);
+
+test('腳步動作：只做手、不動腳不會過關；出錯腳也不會', () => {
+  assert.ok(STEPS.length >= 8);
+  for (const [k, p] of STEPS) {
+    const armsOnly = [...p.a.slice(0, 4), ...POSES.stand.a.slice(4)];
+    assert.equal(gradeOf(matchPose(read(armsOnly), p).score).key, 'miss', `${k} 不動腳`);
+    const wrongFoot = [...p.a.slice(0, 4), ...POSES[mirrorName(k)].a.slice(4)];
+    assert.ok(matchPose(read(wrongFoot), p).score < 0.64, `${k} 出錯腳`);
+  }
+});
+
+test('腳步動作：看不到腳最多「可以」，上半身模式則只計手', () => {
+  for (const [k, p] of STEPS) {
+    const lm = fakeLandmarks(p.a, 4 / 3);
+    for (let i = 25; i < 33; i++) lm[i].visibility = 0.1;
+    const ang = limbAngles(mirrorLandmarks(lm, 4 / 3));
+    assert.equal(gradeOf(matchPose(ang, p).score).key, 'ok', k);
+    assert.equal(gradeOf(matchPose(ang, p, true).score).key, 'perfect', k);
+  }
+});
+
+test('向著鏡頭提膝（大腿角度失真）仍然算對', () => {
+  const lm = fakeLandmarks([...POSES.kneeR.a.slice(0, 4), 2, 2, 2, 2], 4 / 3);
+  lm[26].y -= 0.12; lm[28].y -= 0.13; // 右膝右腳直向上移，沒有向外
+  const ang = limbAngles(mirrorLandmarks(lm, 4 / 3));
+  assert.equal(gradeOf(matchPose(ang, POSES.kneeR).score).key, 'perfect');
+  assert.equal(gradeOf(matchPose(ang, POSES.kneeL).score).key, 'miss');
+});
+
+test('歌單：有 K-pop，每首的樂句與和弦齊全，K-pop 歌超過三分之一是腳步', () => {
+  assert.ok(SONGS.filter((s) => /K-pop/.test(s.mood)).length >= 3);
+  assert.equal(new Set(SONGS.map((s) => s.id)).size, SONGS.length);
+  for (const s of SONGS) {
+    const parts = s.parts.split(' ');
+    assert.equal(parts.length, s.form.length, s.id);
+    for (const p of parts) {
+      assert.equal(s.chords[p]?.length, 4, `${s.id} ${p}`);
+      if (s.lead[p]) assert.equal(s.lead[p].split(' ').length, 16, `${s.id} ${p} 旋律`);
+    }
+    if (!/K-pop/.test(s.mood)) continue;
+    for (const lv of Object.keys(LEVELS)) {
+      const { notes } = buildChart(s, lv);
+      assert.ok(notes.filter((n) => POSES[n.pose].feet).length / notes.length > 0.35, `${s.id} ${lv}`);
+    }
+  }
 });
