@@ -32,6 +32,68 @@ function shaded(c, path, light, dark, off = 0.016) {
   c.restore();
 }
 
+// 新角色的頭髮與帽，g = 描邊外擴。back 在頭後面，front 蓋住額頭。
+const HAIR_BACK = {
+  twin(c, h, g) {
+    for (const s of [-1, 1]) { blob(c, h.x + s * 0.125, h.y + 0.02, 0.042 + g, 0.095 + g, s * -0.35); c.fill(); blob(c, h.x + s * 0.085, h.y - 0.06, 0.034 + g); c.fill(); }
+    blob(c, h.x, h.y - 0.012, 0.08 + g, 0.086 + g); c.fill();
+  },
+  bob(c, h, g) { c.beginPath(); c.roundRect(h.x - 0.088 - g, h.y - 0.1 - g, 0.176 + 2 * g, 0.19 + 2 * g, [0.085, 0.085, 0.02, 0.02]); c.fill(); },
+  idol(c, h, g) { blob(c, h.x, h.y - 0.024, 0.081 + g, 0.082 + g); c.fill(); },
+  cap(c, h, g) { blob(c, h.x, h.y - 0.02, 0.077 + g, 0.084 + g); c.fill(); },
+  santa(c, h, g) { blob(c, h.x, h.y - 0.01, 0.079 + g, 0.086 + g); c.fill(); if (g) { blob(c, h.x + 0.03, h.y - 0.1, 0.085 + g, 0.055 + g, 0.4); c.fill(); blob(c, h.x + 0.115, h.y - 0.06, 0.028 + g); c.fill(); } },
+};
+function hairFront(c, h, look) {
+  const fringe = (...p) => { c.beginPath(); c.moveTo(h.x - 0.074, h.y + 0.004); c.quadraticCurveTo(h.x - 0.08, h.y - 0.092, h.x, h.y - 0.094); c.quadraticCurveTo(h.x + 0.08, h.y - 0.092, h.x + 0.074, h.y + 0.004); for (const [x, y] of p) c.lineTo(h.x + x, h.y + y); c.closePath(); };
+  if (look.kind === 'twin') {
+    shaded(c, () => fringe([0.05, -0.03], [0.02, -0.022], [0, -0.05], [-0.02, -0.022], [-0.05, -0.03]), look.hair, look.hair2, 0.01);
+    c.fillStyle = look.tile; for (const s of [-1, 1]) { blob(c, h.x + s * 0.083, h.y - 0.058, 0.02); c.fill(); }
+  } else if (look.kind === 'bob') {
+    shaded(c, () => fringe([0.056, -0.024], [-0.056, -0.024]), look.hair2, look.hair, 0.008);
+  } else if (look.kind === 'idol') {
+    shaded(c, () => fringe([0.06, -0.03], [0.03, -0.05], [-0.01, -0.012], [-0.03, -0.034], [-0.052, -0.004]), look.hair, look.hair2, 0.01);
+  } else if (look.kind === 'cap') {
+    shaded(c, () => { c.beginPath(); c.moveTo(h.x - 0.08, h.y - 0.034); c.bezierCurveTo(h.x - 0.08, h.y - 0.13, h.x + 0.08, h.y - 0.13, h.x + 0.08, h.y - 0.034); c.closePath(); }, look.trim, '#cf3c22', 0.012);
+    c.fillStyle = look.hair; blob(c, h.x, h.y - 0.036, 0.034, 0.018); c.fill();
+    c.fillStyle = '#cf3c22'; c.beginPath(); c.roundRect(h.x - 0.083, h.y - 0.042, 0.166, 0.015, 0.006); c.fill();
+  } else if (look.kind === 'santa') {
+    shaded(c, () => { c.beginPath(); c.moveTo(h.x - 0.076, h.y - 0.04); c.bezierCurveTo(h.x - 0.06, h.y - 0.17, h.x + 0.1, h.y - 0.17, h.x + 0.122, h.y - 0.07); c.quadraticCurveTo(h.x + 0.08, h.y - 0.09, h.x + 0.076, h.y - 0.04); c.closePath(); }, look.suit, look.shade, 0.012);
+    c.fillStyle = look.trim; blob(c, h.x + 0.117, h.y - 0.06, 0.026); c.fill();
+    c.beginPath(); c.roundRect(h.x - 0.086, h.y - 0.058, 0.172, 0.034, 0.017); c.fill();
+  }
+}
+function skirtPath(c, j, g) {
+  const y = j.hip.y;
+  c.beginPath();
+  c.moveTo(j.lh.x - 0.035 - g, y - 0.055 - g); c.lineTo(j.rh.x + 0.035 + g, y - 0.055 - g);
+  c.lineTo(j.rh.x + 0.105 + g, y + 0.085 + g); c.lineTo(j.lh.x - 0.105 - g, y + 0.085 + g); c.closePath();
+}
+// 新角色的衣服細節
+function outfit(c, j, n, mid, look) {
+  c.save(); torsoPath(c, j, 0); c.clip();
+  if (look.kind === 'twin') {
+    c.fillStyle = look.trim; c.beginPath(); c.moveTo(n.x - 0.13, n.y - 0.06); c.lineTo(n.x + 0.13, n.y - 0.06); c.lineTo(n.x, n.y + 0.075); c.fill();
+    c.fillStyle = look.tile; for (const s of [-1, 1]) { blob(c, n.x + s * 0.028, n.y + 0.07, 0.03, 0.018, s * 0.4); c.fill(); }
+  } else if (look.kind === 'bob') {
+    c.fillStyle = look.skin; c.fillRect(j.hip.x - 0.2, mid.y + 0.012, 0.4, 0.075);
+    c.fillStyle = look.trim; c.fillRect(j.hip.x - 0.2, j.hip.y - 0.012, 0.4, 0.024);
+    c.lineWidth = 0.01; c.strokeStyle = look.trim; c.beginPath(); c.moveTo(n.x - 0.045, n.y - 0.06); c.lineTo(n.x, n.y + 0.03); c.lineTo(n.x + 0.045, n.y - 0.06); c.moveTo(n.x, n.y + 0.03); c.lineTo(mid.x, mid.y + 0.012); c.stroke();
+  } else if (look.kind === 'idol') {
+    c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(n.x - 0.05, n.y - 0.07); c.lineTo(n.x + 0.05, n.y - 0.07); c.lineTo(j.hip.x + 0.028, j.hip.y); c.lineTo(j.hip.x - 0.028, j.hip.y); c.fill();
+    c.fillStyle = look.trim; for (const s of [-1, 1]) { c.save(); c.translate(mid.x + s * 0.066, mid.y - 0.05); c.rotate(s * 0.25); c.fillRect(-0.022, -0.007, 0.044, 0.014); c.fillRect(-0.022, 0.018, 0.044, 0.014); c.restore(); }
+    c.fillRect(j.hip.x - 0.2, j.hip.y - 0.006, 0.4, 0.024);
+  } else if (look.kind === 'cap') {
+    c.fillStyle = look.shade; c.beginPath(); c.roundRect(mid.x - 0.062, mid.y + 0.03, 0.124, 0.07, 0.022); c.fill();
+    c.fillStyle = look.trim; blob(c, mid.x, mid.y - 0.055, 0.036); c.fill();
+    c.fillStyle = look.suit; blob(c, mid.x, mid.y - 0.055, 0.016); c.fill();
+  } else {
+    c.fillStyle = look.trim; c.fillRect(mid.x - 0.016, n.y - 0.08, 0.032, 0.5);
+    c.fillStyle = look.ink; c.fillRect(j.hip.x - 0.2, j.hip.y - 0.045, 0.4, 0.036);
+    c.fillStyle = look.tile2 ?? '#ffd84d'; c.beginPath(); c.roundRect(j.hip.x - 0.026, j.hip.y - 0.052, 0.052, 0.05, 0.008); c.fill();
+  }
+  c.restore();
+}
+
 export function drawCoach(c, j, scale, look, line = '#ffffff') {
   c.save();
   c.scale(scale, scale);
@@ -55,6 +117,8 @@ export function drawCoach(c, j, scale, look, line = '#ffffff') {
     c.beginPath(); c.roundRect(j.neck.x - 0.15 - g, j.neck.y - g, 0.3 + 2 * g, 0.24 + 2 * g, 0.05); c.fill();
   }
   if (look.kind === 'hat') { blob(c, hd.x, hd.y - 0.045, 0.16 + g, 0.04 + g); c.fill(); blob(c, hd.x, hd.y - 0.02, 0.085 + g, 0.1 + g); c.fill(); }
+  HAIR_BACK[look.kind]?.(c, hd, g);
+  if (look.kind === 'twin') { skirtPath(c, j, g); c.fill(); }
   for (const [a, b, d] of arms) {
     capsulePath(c, a, b, 0.043 + g, 0.036 + g); c.fill();
     capsulePath(c, b, d, 0.036 + g, 0.032 + g); c.fill();
@@ -71,6 +135,11 @@ export function drawCoach(c, j, scale, look, line = '#ffffff') {
     if (look.kind === 'hat') {
       shaded(c, () => capsulePath(c, b, d, 0.036, 0.026), look.skin, '#5a2e18');
       shaded(c, () => capsulePath(c, a, b, 0.058, 0.056), look.trim, '#f0d489');
+    } else if (look.kind === 'twin' || look.kind === 'bob') {
+      // 短裙／短褲配長靴
+      shaded(c, () => capsulePath(c, a, b, 0.052, 0.042), look.skin, look.dark);
+      if (look.kind === 'bob') shaded(c, () => capsulePath(c, a, { x: a.x + (b.x - a.x) * 0.35, y: a.y + (b.y - a.y) * 0.35 }, 0.06, 0.06), look.suit, look.shade);
+      shaded(c, () => capsulePath(c, b, d, 0.044, 0.042), look.kind === 'bob' ? look.suit : look.trim, look.kind === 'bob' ? look.shade : look.hair2);
     } else {
       shaded(c, () => capsulePath(c, a, b, 0.056, 0.046), look.suit, look.shade);
       shaded(c, () => capsulePath(c, b, d, 0.046, flare), look.suit, look.shade);
@@ -79,6 +148,11 @@ export function drawCoach(c, j, scale, look, line = '#ffffff') {
   }
   // 身體
   shaded(c, () => torsoPath(c, j, 0), look.suit, look.shade, 0.022);
+  if (look.kind === 'twin') {
+    shaded(c, () => skirtPath(c, j, 0), look.tile, '#f2d64a');
+    c.strokeStyle = '#e8c838'; c.lineWidth = 0.007;
+    for (const u of [-0.6, -0.2, 0.2, 0.6]) { c.beginPath(); c.moveTo(j.hip.x + u * 0.09, j.hip.y - 0.05); c.lineTo(j.hip.x + u * 0.16, j.hip.y + 0.083); c.stroke(); }
+  }
   const n = j.neck, mid = { x: (n.x + j.hip.x) / 2, y: (n.y + j.hip.y) / 2 };
   if (look.kind === 'afro') {
     c.fillStyle = look.skin;
@@ -89,7 +163,8 @@ export function drawCoach(c, j, scale, look, line = '#ffffff') {
     c.fillStyle = look.bg; c.beginPath(); c.roundRect(mid.x - 0.06, mid.y - 0.05, 0.12, 0.075, 0.016); c.fill();
     c.fillStyle = look.accent; blob(c, mid.x - 0.03, mid.y - 0.013, 0.015); c.fill();
     c.fillStyle = look.trim; blob(c, mid.x + 0.02, mid.y - 0.013, 0.015); c.fill();
-  } else {
+  } else if (look.kind !== 'hat') outfit(c, j, n, mid, look);
+  else {
     c.save(); torsoPath(c, j, 0); c.clip();
     c.fillStyle = look.trim;
     for (const [x, y, r] of [[-0.08, -0.08, 0.5], [0.07, -0.05, -0.6], [-0.03, 0.02, -0.4], [0.08, 0.07, 0.7], [-0.09, 0.09, -0.8], [0.01, 0.13, 0.4]])
@@ -97,6 +172,7 @@ export function drawCoach(c, j, scale, look, line = '#ffffff') {
     c.restore();
   }
   // 頭
+  if (HAIR_BACK[look.kind]) { c.fillStyle = look.hair2; HAIR_BACK[look.kind](c, hd, 0); }
   c.fillStyle = look.kind === 'astro' ? look.shade : look.skin;
   capsulePath(c, hd, { x: n.x, y: n.y - 0.02 }, 0.034, 0.034); c.fill();
   if (look.kind === 'afro') {
@@ -112,6 +188,11 @@ export function drawCoach(c, j, scale, look, line = '#ffffff') {
     c.fillStyle = look.ink; blob(c, hd.x, hd.y, 0.082, 0.07); c.fill();
     c.fillStyle = look.accent; for (const s of [-1, 1]) { blob(c, hd.x + s * 0.03, hd.y - 0.002, 0.012, 0.018); c.fill(); }
     c.fillStyle = '#ffffff'; blob(c, hd.x - 0.05, hd.y - 0.032, 0.016, 0.009, -0.7); c.fill();
+  } else if (HAIR_BACK[look.kind]) {
+    c.fillStyle = look.skin; blob(c, hd.x, hd.y + 0.006, headR * 0.92, headR * 1.08); c.fill();
+    c.fillStyle = look.ink; for (const s of [-1, 1]) { blob(c, hd.x + s * 0.027, hd.y + 0.006, 0.01, 0.014); c.fill(); }
+    if (look.kind === 'twin' || look.kind === 'santa') { c.fillStyle = '#ff7f9e'; for (const s of [-1, 1]) { blob(c, hd.x + s * 0.042, hd.y + 0.026, 0.012, 0.008); c.fill(); } }
+    hairFront(c, hd, look);
   } else {
     c.fillStyle = look.skin; blob(c, hd.x, hd.y + 0.006, headR * 0.92, headR * 1.08); c.fill();
     c.fillStyle = look.ink; for (const s of [-1, 1]) { blob(c, hd.x + s * 0.027, hd.y + 0.004, 0.009, 0.012); c.fill(); }
@@ -134,13 +215,17 @@ export function drawCoach(c, j, scale, look, line = '#ffffff') {
 }
 
 // 節奏列上的單色小圖示
-export function drawPicto(c, j, scale, color) {
+// legs：腳步動作用另一種顏色標示雙腿，並畫出鞋
+export function drawPicto(c, j, scale, color, legs = color) {
   c.save();
   c.scale(scale, scale);
   c.strokeStyle = c.fillStyle = color;
   c.lineCap = c.lineJoin = 'round';
   const line = (w, ...p) => { c.lineWidth = w; c.beginPath(); p.forEach((q, i) => (i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y))); c.stroke(); };
+  c.strokeStyle = c.fillStyle = legs;
   line(0.085, j.lh, j.lk, j.lf); line(0.085, j.rh, j.rk, j.rf);
+  if (legs !== color) { foot(c, j.lf, -1, 0.006); c.fill(); foot(c, j.rf, 1, 0.006); c.fill(); }
+  c.strokeStyle = c.fillStyle = color;
   torsoPath(c, j, -0.012); c.fill();
   line(0.075, j.ls, j.le, j.lw); line(0.075, j.rs, j.re, j.rw);
   blob(c, j.head.x, j.head.y - 0.005, 0.075); c.fill();

@@ -81,7 +81,7 @@ export class Stage {
     if (landscape) this.drawStage(r, look, angles, beat, left ? 0.24 : 0.77, 0.9, left ? Math.min(r.h * 0.7, r.w * 0.42) : Math.min(r.h * 0.76, r.w * 0.43), left ? null : (x) => x < r.w * 0.62);
     else {
       this.c.fillStyle = look.floor; this.c.fillRect(r.x, r.y, r.w, r.h);
-      this.drawStage({ ...r, y: r.y - scroll }, look, angles, beat, 0.5, 0.36, Math.min(r.h * 0.29, r.w * 0.8), (x, y) => y > r.h * 0.4);
+      this.drawStage({ ...r, y: r.y - scroll }, look, angles, beat, 0.5, 0.325, Math.min(r.h * 0.27, r.w * 0.8), (x, y) => y > r.h * 0.4);
     }
   }
 
@@ -121,6 +121,11 @@ export class Stage {
         c.strokeStyle = pass ? ((limbs[l] ?? 0) > 0.7 ? GOOD : '#ffffff') : look.ink;
         c.beginPath(); c.moveTo(P[a].x, P[a].y); c.lineTo(P[b].x, P[b].y); c.stroke();
       }
+    }
+    // 要動腳時，腳踝也亮起
+    if (target?.feet && !upper) for (const f of [27, 28]) if (person.pts[f].v >= 0.5) {
+      c.fillStyle = look.ink; c.beginPath(); c.arc(P[f].x, P[f].y, w * 1.35 + 4, 0, 7); c.fill();
+      c.fillStyle = '#ffd52e'; c.beginPath(); c.arc(P[f].x, P[f].y, w * 1.35, 0, 7); c.fill();
     }
     for (const h of [15, 16]) {
       c.fillStyle = look.ink; c.beginPath(); c.arc(P[h].x, P[h].y, w * 1.35 + 4, 0, 7); c.fill();
@@ -180,7 +185,7 @@ export class Stage {
       if (n.gold) { c.fillStyle = '#ffd52e'; c.beginPath(); for (let i = 0; i < 20; i++) { const a = (i * Math.PI) / 10, q = rad * (i % 2 ? 0.86 : 1.06); c.lineTo(Math.cos(a) * q, Math.sin(a) * q); } c.fill(); }
       const color = res && res.key !== 'miss' ? GOOD : n.gold ? look.ink : '#ffffff';
       c.translate(0, rad * 0.8);
-      drawPicto(c, n.sk ??= skeleton(POSES[n.pose].a), rad * 1.62, color);
+      drawPicto(c, n.sk ??= skeleton(POSES[n.pose].a), rad * 1.62, color, POSES[n.pose].feet && color === '#ffffff' ? '#ffd52e' : color);
       c.restore();
     }
     c.strokeStyle = '#ffffff'; c.lineWidth = 5 + pulse * 4; c.beginPath(); c.arc(hx, cy, rad * (1 + pulse * 0.08), 0, 7); c.stroke();
