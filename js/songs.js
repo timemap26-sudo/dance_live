@@ -1,6 +1,7 @@
 import { MORE } from './songbook.js';
+import { CATALOG } from './catalog.js';
 
-// 歌曲資料，全部原創。聲音由 synth.js 合成，第二批歌在 songbook.js。
+// 歌曲資料，全部原創。聲音由 synth.js 合成，第二批歌在 songbook.js，第三批在 catalog.js。
 //
 // form：每個樂句（8 拍）用哪段舞步，見 chart.js；' 代表左右鏡像。
 // parts：v 主歌、p 導歌、c 副歌、b 過門。和弦每格半小節：[根音, 性質]
@@ -123,5 +124,5 @@ const FIRST = [
   },
 ];
 
-export const GENRES = { kpop: 'K-pop', edm: '電子', retro: '復古', world: '世界', party: '節日' };
-export const SONGS = Object.keys(GENRES).flatMap((g) => [...FIRST, ...MORE].filter((s) => s.genre === g));
+export const GENRES = { kpop: 'K-pop', edm: '電子', retro: '復古', world: '世界', party: '節日', kids: '童趣' };
+export const SONGS = Object.keys(GENRES).flatMap((g) => [...FIRST, ...MORE, ...CATALOG].filter((s) => s.genre === g));

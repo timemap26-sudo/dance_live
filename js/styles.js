@@ -1,7 +1,10 @@
 // 各種曲風的編曲。每個函式處理一個 16 分音符（s = 0..31，一個樂句共 8 拍）：
 // t 時間、beat 第幾拍、sub 拍內第幾格、root/q 和弦、note 旋律音（沒有則為 null）、
 // big 副歌、pre 導歌、brk 過門、odd 奇數樂句。
-export function makeStyles({ spb, s16, QUAL, kick, snare, clap, hat, hiss, conga, cow, bass, chord, pluck, lead, vox, hey, sub808, snap, bell, gtr, tom, gong, wail, drums }) {
+// 和弦性質 → 各音與根音相距的半音
+export const QUAL = { M: [0, 4, 7, 12], m: [0, 3, 7, 12], M7: [0, 4, 7, 11], Mdom: [0, 4, 7, 10], m7: [0, 3, 7, 10] };
+
+export function makeStyles({ spb, s16, kick, snare, clap, hat, hiss, conga, cow, bass, chord, pluck, lead, vox, hey, sub808, snap, bell, gtr, boom, tom, gong, wail, drums }) {
   // 導歌尾段的小鼓推進
   const roll = (on, s, t) => { if (on && s >= 16) snare(t, 0.08 + (s - 16) * 0.02); };
   return {
@@ -244,6 +247,69 @@ export function makeStyles({ spb, s16, QUAL, kick, snare, clap, hat, hiss, conga
       if (s % 2 === 0) bell(t, root + 24 + QUAL[q][[0, 1, 2, 1][(s >> 1) % 4]], big ? 0.04 : 0.028);
       if (note) { wail(t, note + 12, 0.4, big ? 0.12 : 0.09); if (big) pluck(t, note, 0.25, 0.1, 'square'); }
       if (s === 31 && big) wail(t, root + 48, 0.3, 0.04);
+    },
+    // ---- 第三批 ----
+    hardstyle({ s, t, beat, sub, root, q, big, brk, pre, odd, note }) {
+      if (sub === 0) { if (big) boom(t); else if (!(brk && beat % 2)) kick(t); }
+      if (sub === 0 && beat % 2) clap(t, 0.45);
+      roll(pre && odd, s, t);
+      if (sub === 2) { hat(t, true, 0.18); bass(t, root, s16 * 1.8, 0.36); }
+      if (big && [0, 3, 6, 10, 13].includes(s % 16)) { chord(t, root, q, 0.22, 'sawtooth', 0.08, 6000); chord(t, root + 12, q, 0.2, 'sawtooth', 0.03, 7000); }
+      if (!big && s % 8 === 0) chord(t, root, q, spb * 1.9, 'sawtooth', 0.036, pre ? 1000 + s * 70 : 1200);
+      if (note) lead(t, note, 0.22, 0.07);
+    },
+    lofi({ s, t, beat, sub, root, q, big, brk, note }) {
+      const h = s % 16, w = s % 2 ? t + s16 * 0.25 : t;
+      if ([0, 7, 10].includes(h)) kick(w, 0.75); else if (sub === 0) kick(t, 0.4);
+      if (sub === 0 && beat % 2 && !brk) { snare(t, 0.26); snap(t, 0.25); }
+      if (s % 2 === 0) hat(t, false, sub === 2 ? 0.1 : 0.06);
+      hiss(t, 0.012, s % 5 === 0 ? 0.05 : 0.015, 'highpass', 4000); // 唱片雜音
+      if (s % 8 === 0) { chord(t, root, q, spb * 1.8, 'triangle', 0.13, 1500); QUAL[q].forEach((iv, i) => pluck(t + i * 0.025, root + 24 + iv, 0.9, 0.05, 'sine')); }
+      if ([0, 6, 8].includes(h)) bass(t, root, spb * 0.7, 0.34);
+      if (note) pluck(t, note, 0.5, big ? 0.14 : 0.1, 'sine');
+    },
+    amapiano({ s, t, beat, sub, root, q, big, brk, note }) {
+      const h = s % 16;
+      if (sub === 0) kick(t, brk ? 0.4 : 0.75);
+      hiss(t, 0.045, s % 2 ? 0.06 : 0.13, 'highpass', 6500);
+      if ([4, 12].includes(h)) snap(t, 0.35);
+      if ([3, 11].includes(h)) hiss(t, 0.05, 0.16, 'bandpass', 1800, drums, 4);
+      const log = { 2: 0, 3: 0, 6: 7, 9: 0, 11: 12, 14: 7 }; // log drum
+      if (log[h] !== undefined && !brk) { sub808(t, root + log[h], 0.24, 0.5); tom(t, 95, 0.2, 0.1); }
+      if ([0, 6, 11].includes(h)) chord(t, root, q, 0.4, 'triangle', big ? 0.14 : 0.1, 2400);
+      if (big && s % 4 === 2) pluck(t, root + 24 + QUAL[q][(s >> 2) % 4], 0.12, 0.05);
+      if (note) vox(t, note, 0.3, 0.15, 'o');
+    },
+    bhangra({ s, t, beat, sub, root, q, big, brk, note }) {
+      const w = s % 2 ? t + s16 * 0.3 : t, h = s % 8; // 搖擺的雙面鼓
+      if (sub === 0) { kick(t, 0.8); tom(t, 82, 0.6, 0.25); }
+      if ([2, 3, 5, 6, 7].includes(h) && !(brk && h % 2)) tom(w, h === 5 ? 120 : 260, h === 3 || h === 6 ? 0.42 : 0.24, 0.1);
+      if (sub === 0 && beat % 2) clap(t, 0.42);
+      if (sub === 0) bass(t, root, spb * 0.5, 0.36);
+      if (!brk) pluck(w, root + 36 + [0, 0, 7, 0, 5, 0, QUAL[q][1], 0][h], 0.08, big ? 0.075 : 0.05, 'sawtooth');
+      if (s % 16 === 0) chord(t, root, 'm7' === q ? 'm' : q, spb * 3, 'sawtooth', 0.024, 1200);
+      if (note) lead(t, note, 0.22, 0.07);
+      if (big && s % 16 === 14) hey(t, 0.13);
+    },
+    polka({ s, t, beat, sub, root, q, big, brk, note }) {
+      if (sub === 0) { if (!(brk && beat % 2)) kick(t, 0.85); bass(t, root + (beat % 2 ? 7 : 0), s16 * 1.8, 0.44); }
+      if (sub === 2) { snare(t, 0.24); QUAL[q].slice(0, 3).forEach((iv) => lead(t, root + 24 + iv, 0.09, 0.022)); }
+      hat(t, false, sub === 2 ? 0.1 : 0.04);
+      if (sub === 0 && beat % 2) clap(t, 0.25);
+      if (big && s % 2 === 0) pluck(t, root + 36 + QUAL[q][(s >> 1) % 3], 0.07, 0.04, 'square');
+      if (note) lead(t, note, 0.22, 0.07);
+      if (big && s === 30) hey(t, 0.12);
+    },
+    tango({ s, t, beat, sub, root, q, big, brk, pre, odd, note }) {
+      const h = s % 16;
+      if (sub === 0) { kick(t, beat % 4 === 0 ? 0.9 : 0.55); chord(t, root, q, 0.13, 'sawtooth', beat % 4 === 0 ? 0.11 : 0.075, 2200); }
+      if (sub === 0 && beat % 2) snap(t, 0.3);
+      if ([0, 6, 8, 12].includes(h)) bass(t, root + (h === 8 ? 7 : 0), s16 * 1.8, 0.42);
+      if (h >= 13 && !brk) snare(t, 0.1 + (h - 13) * 0.07);
+      roll(pre && odd, s, t);
+      if (big && [3, 6, 11].includes(h)) lead(t, root + 24 + QUAL[q][h % 3], 0.12, 0.04);
+      if (big && h === 0) chord(t, root + 12, q, spb * 3, 'sawtooth', 0.02, 2600);
+      if (note) wail(t, note, 0.34, 0.14);
     },
   };
 }

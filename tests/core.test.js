@@ -4,10 +4,12 @@ import { POSES, matchPose, limbAngles, mirrorLandmarks, skeleton, gradeOf, mirro
 import { buildChart, coachAngles, Scorer, LEVELS } from '../js/chart.js';
 import { SONGS, GENRES } from '../js/songs.js';
 import { contrast, roman } from '../js/songbook.js';
-import { makeStyles } from '../js/styles.js';
+import { makeStyles, QUAL } from '../js/styles.js';
+import { CATALOG } from '../js/catalog.js';
 import { fakeLandmarks } from '../js/bot.js';
-import { computeLayout, placement, coachSize, COACH_SPAN, COACH_TOP } from '../js/framing.js';
+import { computeLayout, placement, coachSize, coachShift, COACH_PAD, COACH_SPAN, COACH_TOP } from '../js/framing.js';
 
+const PINNED = ["5 . 7 . 7 . 7 6 5 . 7 . 6 . 6 .","d d' n n' i i' j j' n n' u u' z z' i i'"];
 const read = (a, aspect = 4 / 3) => limbAngles(mirrorLandmarks(fakeLandmarks(a, aspect), aspect));
 
 test('做對每個姿勢 = 完美（包括鏡像與影片比例換算）', () => {
@@ -63,9 +65,9 @@ test('每首歌、每個難度：拍子遞增、連續動作不重複、難度�
 
 function play(song, level, delay, still = false) {
   const { notes, spb, length } = buildChart(song, level);
-  const sc = new Scorer(notes);
-  for (let t = 0; t < length; t += 1 / 30) {
-    const ang = read(still ? POSES.stand.a : coachAngles(notes, POSES, t - delay, spb));
+  const sc = new Scorer(notes), stand = read(POSES.stand.a);
+  for (let t = 0; t < length; t += 1 / 20) {
+    const ang = still ? stand : read(coachAngles(notes, POSES, t - delay, spb));
     sc.sample(t, (n) => matchPose(ang, POSES[n.pose]).score);
     sc.settle(t, gradeOf);
   }
@@ -103,6 +105,21 @@ test('教練做任何動作都不會超出自己的格子', () => {
   }
   assert.ok(coachSize(300, 600) * COACH_SPAN <= 300);
   assert.ok(coachSize(900, 300) * COACH_TOP <= 270);
+});
+
+test('每首歌跳到一半（動作轉換途中）教練也留在格子內', () => {
+  const half = COACH_SPAN / 2 + 0.015; // 最窄的格子
+  let moved = 0;
+  for (const song of SONGS) {
+    const { notes, spb, length } = buildChart(song, 'hard');
+    for (let t = 0; t < length; t += 1 / 12) {
+      const j = skeleton(coachAngles(notes, POSES, t, spb), Math.sin((t / spb) * Math.PI / 2) * 0.05), dx = coachShift(j, half);
+      moved += dx !== 0;
+      const xs = Object.values(j).map((q) => q.x + dx);
+      if (Math.max(...xs) + COACH_PAD > half + 1e-3 || Math.min(...xs) - COACH_PAD < -half - 1e-3) assert.fail(`${song.id} ${t.toFixed(1)}`);
+    }
+  }
+  assert.ok(moved > 0);
 });
 
 test('站位提示：中間不提示，靠邊提示走回來，太近提示退後', () => {
@@ -150,7 +167,8 @@ test('向著鏡頭提膝（大腿角度失真）仍然算對', () => {
 
 test('歌單：有 K-pop，每首的樂句與和弦齊全，K-pop 歌超過三分之一是腳步', () => {
   assert.ok(SONGS.filter((s) => /K-pop/.test(s.mood)).length >= 10);
-  assert.ok(SONGS.length >= 28);
+  assert.equal(SONGS.length, 128);
+  assert.equal(CATALOG.length, 100);
   const styles = [...Object.keys(makeStyles({})), 'disco', 'synth', 'latin'];
   assert.equal(new Set(SONGS.map((s) => s.title)).size, SONGS.length);
   assert.equal(new Set(SONGS.map((s) => s.form.join())).size, SONGS.length, '每首舞步都不同');
@@ -181,4 +199,24 @@ test('和弦級數換算；新歌的文字與底色對比足夠', () => {
     assert.ok(contrast('#1d0710', s.look.accent) >= 4.5 || s.look.kind === 'hat', `${s.id} 按鈕`);
     for (const chords of Object.values(s.chords)) for (const [r] of chords) assert.ok(r >= 34 && r <= 48, `${s.id} 低音 ${r}`);
   }
+});
+
+test('作曲器：結果固定、副歌旋律各不相同、強拍落在和弦音', () => {
+  const hooks = new Set();
+  let strong = 0, hit = 0;
+  for (const s of CATALOG) {
+    hooks.add(s.lead.c + s.key);
+    for (const [part, text] of Object.entries(s.lead)) text.split(' ').forEach((d, slot) => {
+      if (d === '.') return;
+      assert.ok(+d >= 0 && +d <= 7, `${s.id} ${part}`);
+      if (slot % 4) return;
+      const [r, q] = s.chords[part][slot >> 2], m = s.key + s.scale[d % 5] + 12 * Math.floor(d / 5);
+      strong++; hit += QUAL[q].some((iv) => (r + iv - m) % 12 === 0);
+    });
+  }
+  assert.equal(hooks.size, 100);
+  assert.ok(hit / strong > 0.95, `${(hit / strong).toFixed(2)}`);
+  // 固定值：若有人改動作曲器而令已發佈的歌變樣，這裡會提醒
+  const find = (id) => SONGS.find((s) => s.id === id);
+  assert.deepEqual([find('berry').lead.c, find('panda').form.join(' ')], PINNED);
 });
