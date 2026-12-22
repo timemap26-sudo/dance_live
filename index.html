@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>跳舞 Live</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="用 iPad 鏡頭玩的跳舞遊戲：跟著教練擺動作，鏡頭會即時為你評分。">
+<!-- 只准連去本站：鏡頭影像和任何數據都不能送到別處 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'">
+<meta name="theme-color" content="#3b0620">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="跳舞 Live">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="preload" href="fonts/dela.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-screen="home">
+<video id="video" playsinline muted autoplay></video>
+<canvas id="stage" aria-hidden="true"></canvas>
+
+<main id="home">
+  <form id="setup">
+    <h1>跳舞 Live</h1>
+    <p class="lead">鏡頭看著你跳，跟教練擺同一個動作就得分。</p>
+    <fieldset id="songs"><legend>選歌</legend></fieldset>
+    <fieldset class="seg" id="levels"><legend>難度</legend></fieldset>
+    <div class="two">
+      <fieldset class="seg"><legend>人數</legend>
+        <label><input type="radio" name="players" value="1" checked><span>單人</span></label>
+        <label><input type="radio" name="players" value="2"><span>雙人</span></label>
+      </fieldset>
+      <fieldset class="seg"><legend>入鏡範圍</legend>
+        <label><input type="radio" name="body" value="full" checked><span>全身</span></label>
+        <label><input type="radio" name="body" value="upper"><span>上半身</span></label>
+      </fieldset>
+    </div>
+    <button id="start" class="go">開始跳舞</button>
+    <p class="note">影像只在這部 iPad 上分析，不會上傳。<button type="button" id="demo" class="link">不開鏡頭，先看示範</button></p>
+  </form>
+</main>
+
+<section id="hud" aria-label="遊戲">
+  <div id="bar"><i></i></div>
+  <button id="pause" aria-label="暫停"><svg viewBox="0 0 24 24" width="26" height="26"><path d="M6 4h4v16H6zM14 4h4v16h-4z" fill="currentColor"/></svg></button>
+  <div id="scores"></div>
+  <p id="tip" role="status"></p>
+</section>
+
+<section id="panel" role="dialog" aria-modal="true" aria-labelledby="ptitle">
+  <div>
+    <h2 id="ptitle"></h2>
+    <p id="ptext"></p>
+    <div id="pload"><i></i></div>
+    <div id="pbtns"></div>
+  </div>
+</section>
+
+<section id="result" aria-label="成績">
+  <div class="card">
+    <h2 id="rtitle"></h2>
+    <div id="rows"></div>
+    <div id="photos"></div>
+    <div class="acts">
+      <button id="back"><i></i><span>選其他歌<small>舉起左手</small></span></button>
+      <button id="again" class="go"><i></i><span>再跳一次<small>舉起右手</small></span></button>
+    </div>
+  </div>
+</section>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
