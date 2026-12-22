@@ -38,13 +38,13 @@ const PARTS = {
   16: 'v v p p c c v v p p b b c c c c',
   18: 'v v p p c c v v p p c c b b c c c c',
 };
-const MAJOR = [0, 2, 4, 7, 9], MINOR = [0, 3, 5, 7, 10];
+export const MAJOR = [0, 2, 4, 7, 9], MINOR = [0, 3, 5, 7, 10];
 
-const make = ({ tonic, minor, key, prog, form, look, ...s }) => {
+export const make = ({ tonic, minor, key, prog, form, look, ...s }) => {
   const steps = form.split(' ');
   return {
-    ...s, form: steps, parts: PARTS[steps.length], key,
-    scale: minor ? MINOR : MAJOR, look: paint(look),
+    parts: PARTS[steps.length], ...s, form: steps, key,
+    scale: minor ? MINOR : MAJOR, look: { ...paint(look), minor },
     chords: Object.fromEntries(Object.entries(prog).map(([k, v]) => [k, roman(tonic, v)])),
   };
 };

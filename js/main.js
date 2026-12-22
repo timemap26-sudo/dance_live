@@ -44,6 +44,12 @@ function revealSong() {
   if (e) l.scrollTop = e.offsetTop - (l.clientHeight - e.offsetHeight) / 2;
 }
 let genre = 'all';
+$('random').addEventListener('click', () => {
+  const pool = SONGS.filter((s) => (genre === 'all' || s.genre === genre) && s.id !== opt.song);
+  opt.song = pool[Math.floor(Math.random() * pool.length)].id;
+  store.set('options', opt);
+  renderHome(); revealSong();
+});
 $('genres').addEventListener('click', (e) => {
   const g = e.target.dataset?.g;
   if (!g) return;

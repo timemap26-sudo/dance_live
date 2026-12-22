@@ -70,8 +70,36 @@ function hairFront(c, h, look) {
     c.beginPath(); c.roundRect(h.x - 0.086, h.y - 0.058, 0.172, 0.034, 0.017); c.fill();
   }
 }
+// 動物頭：耳朵和五官按種類變化。hair = 毛色，trim = 內耳
+const animal = (type) => (c, h, g, look, out) => {
+  const each = (fn) => { for (const s of [-1, 1]) fn(s); };
+  const put = (col, ...e) => { if (!out) c.fillStyle = col; blob(c, ...e); c.fill(); };
+  const dark = '#241a22', fur = look.hair;
+  if (type === 'bunny') each((s) => { put(fur, h.x + s * 0.042, h.y - 0.155, 0.027 + g, 0.082 + g, s * 0.14); if (!out) put(look.trim, h.x + s * 0.043, h.y - 0.15, 0.013, 0.058, s * 0.14); });
+  if (type === 'bear' || type === 'panda') each((s) => { put(type === 'panda' ? dark : fur, h.x + s * 0.076, h.y - 0.082, 0.036 + g); if (!out && type === 'bear') put('#00000030', h.x + s * 0.076, h.y - 0.08, 0.019); });
+  if (type === 'frog') each((s) => put(fur, h.x + s * 0.052, h.y - 0.085, 0.036 + g));
+  if (type === 'pig') each((s) => put(fur, h.x + s * 0.068, h.y - 0.078, 0.026 + g, 0.036 + g, s * 0.7));
+  if (type === 'chick') for (const a of [-0.45, 0, 0.45]) put(fur, h.x + a * 0.05, h.y - 0.112, 0.012 + g, 0.03 + g, a);
+  if (type === 'alien') each((s) => { if (!out) { c.strokeStyle = fur; c.lineWidth = 0.01; c.beginPath(); c.moveTo(h.x + s * 0.035, h.y - 0.08); c.lineTo(h.x + s * 0.062, h.y - 0.15); c.stroke(); } put(look.trim, h.x + s * 0.064, h.y - 0.155, 0.018 + g); });
+  const w = type === 'frog' || type === 'alien' ? 0.106 : 0.098;
+  if (out) return put('', h.x, h.y - 0.008, w + g, 0.09 + g);
+  shaded(c, () => blob(c, h.x, h.y - 0.008, w, 0.09), fur, '#00000024', 0.016);
+  if (type === 'panda') each((s) => put(dark, h.x + s * 0.04, h.y - 0.014, 0.024, 0.03, s * 0.5));
+  if (type === 'frog') { each((s) => { put('#ffffff', h.x + s * 0.052, h.y - 0.088, 0.023); put(dark, h.x + s * 0.052, h.y - 0.086, 0.012); }); }
+  else if (type === 'alien') each((s) => { put('#101820', h.x + s * 0.042, h.y - 0.012, 0.027, 0.038, s * 0.45); put('#ffffff', h.x + s * 0.036, h.y - 0.026, 0.008); });
+  else each((s) => { put(type === 'panda' ? '#ffffff' : dark, h.x + s * 0.038, h.y - 0.014, 0.011, 0.014); });
+  if (type === 'bear') put('#fff3df', h.x, h.y + 0.026, 0.04, 0.03);
+  if (type === 'pig') { put('#ff86a2', h.x, h.y + 0.018, 0.034, 0.024); each((s) => put('#a8405c', h.x + s * 0.012, h.y + 0.018, 0.006, 0.009)); }
+  else if (type === 'chick') { c.fillStyle = '#ff8f2a'; c.beginPath(); c.moveTo(h.x - 0.024, h.y + 0.006); c.lineTo(h.x + 0.024, h.y + 0.006); c.lineTo(h.x, h.y + 0.04); c.fill(); }
+  else if (type !== 'frog' && type !== 'alien') put(dark, h.x, h.y + 0.012, 0.011, 0.008);
+  if (type !== 'chick') { c.strokeStyle = dark; c.lineWidth = 0.007; c.lineCap = 'round'; const r = type === 'frog' ? 0.05 : 0.018, y = type === 'pig' ? 0.045 : type === 'frog' ? 0.002 : 0.024; c.beginPath(); c.arc(h.x, h.y + y, r, 0.35, Math.PI - 0.35); c.stroke(); }
+  if (type !== 'alien') each((s) => put('#ff7f9e88', h.x + s * 0.066, h.y + 0.022, 0.014, 0.009));
+};
+const ANIMALS = ['bunny', 'bear', 'panda', 'frog', 'pig', 'chick', 'alien'];
+
 // 整個頭都是造型的角色。out = 描邊
 const MASKS = {
+  ...Object.fromEntries(ANIMALS.map((k) => [k, animal(k)])),
   robot(c, h, g, look, out) {
     const box = (w, t, b, r) => { c.beginPath(); c.roundRect(h.x - w - g, h.y - t - g, 2 * (w + g), t + b + 2 * g, r + g); c.closePath(); };
     if (out) { box(0.092, 0.088, 0.072, 0.024); c.fill(); blob(c, h.x, h.y - 0.145, 0.02 + g); c.fill(); return; }
@@ -164,11 +192,15 @@ function outfit(c, j, n, mid, look) {
     c.fillStyle = look.skin; c.fillRect(j.hip.x - 0.2, mid.y + 0.012, 0.4, 0.075);
     c.fillStyle = look.trim; c.fillRect(j.hip.x - 0.2, j.hip.y - 0.012, 0.4, 0.024);
     c.lineWidth = 0.01; c.strokeStyle = look.trim; c.beginPath(); c.moveTo(n.x - 0.045, n.y - 0.06); c.lineTo(n.x, n.y + 0.03); c.lineTo(n.x + 0.045, n.y - 0.06); c.moveTo(n.x, n.y + 0.03); c.lineTo(mid.x, mid.y + 0.012); c.stroke();
+  } else if (ANIMALS.includes(look.kind)) {
+    c.fillStyle = look.tile; blob(c, mid.x, mid.y + 0.03, 0.066, 0.092); c.fill();
+    c.fillStyle = look.trim; for (const s of [-1, 1]) { blob(c, n.x + s * 0.03, n.y + 0.002, 0.028, 0.017, s * 0.35); c.fill(); }
+    blob(c, n.x, n.y + 0.002, 0.012); c.fill();
   } else if (look.kind === 'robot') {
     c.fillStyle = look.ink; c.beginPath(); c.roundRect(mid.x - 0.062, mid.y - 0.062, 0.124, 0.09, 0.014); c.fill();
     [look.tile, look.trim, '#5cff8f'].forEach((col, i) => { c.fillStyle = col; c.fillRect(mid.x - 0.045 + i * 0.034, mid.y + 0.012 - (i + 1) * 0.018, 0.022, (i + 1) * 0.018); });
     c.fillStyle = look.trim; c.fillRect(j.hip.x - 0.2, j.hip.y - 0.006, 0.4, 0.02);
-  } else if (look.kind === 'pumpkin') {
+  } else if (look.kind === 'pumpkin' && look.minor) {
     c.strokeStyle = '#ffffff'; c.lineWidth = 0.013; c.lineCap = 'round';
     c.beginPath(); c.moveTo(mid.x, n.y - 0.02); c.lineTo(mid.x, j.hip.y - 0.02); for (const [y, w] of [[-0.05, 0.062], [-0.015, 0.056], [0.02, 0.044]]) { c.moveTo(mid.x - w, mid.y + y + 0.01); c.quadraticCurveTo(mid.x, mid.y + y - 0.014, mid.x + w, mid.y + y + 0.01); } c.stroke();
   } else if (look.kind === 'lion') {

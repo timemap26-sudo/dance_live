@@ -1,7 +1,7 @@
 // 全畫面 canvas：舞台、教練、玩家骨架、節奏列、特效。
 import { POSES, skeleton, matchPose } from './poses.js';
 import { drawCoach, drawPicto } from './figure.js';
-import { computeLayout, coachSize } from './framing.js';
+import { computeLayout, coachSize, coachShift } from './framing.js';
 
 const FONT = '"Dela Gothic One","PingFang TC","Noto Sans TC",sans-serif';
 const BONES = [[11, 13, 0], [13, 15, 1], [12, 14, 2], [14, 16, 3], [23, 25, 4], [25, 27, 5], [24, 26, 6], [26, 28, 7]];
@@ -71,8 +71,9 @@ export class Stage {
     c.beginPath(); c.ellipse(cx, fy, s * 0.3, s * 0.035, 0, 0, 7); c.fill();
     c.globalAlpha = 1;
     const sway = this.calm ? 0 : Math.sin((beat * Math.PI) / 2) * 0.05;
-    c.translate(cx, fy);
-    drawCoach(c, skeleton(angles, sway), s, look);
+    const j = skeleton(angles, sway);
+    c.translate(cx + (tall ? 0 : coachShift(j, r.w / 2 / s) * s), fy);
+    drawCoach(c, j, s, look);
     c.restore();
   }
 

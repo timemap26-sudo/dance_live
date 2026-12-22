@@ -49,3 +49,11 @@ export function placement(pts, aspect, i, players, upper, live = false) {
   return '';
 }
 export const PLACE_TEXT = { left: '向左一點', right: '向右一點', back: '退後一點', tilt: '將 iPad 向上傾一點' };
+
+// 動作轉換途中重心會偏向一邊；手快要出格時，把整個人移回來。
+// j = 骨架，half = 格子的一半闊度，都以身高為單位
+export const COACH_PAD = 0.065; // 手套連白邊
+export function coachShift(j, half) {
+  const xs = Object.values(j).map((q) => q.x), lim = half - COACH_PAD;
+  return Math.max(0, -lim - Math.min(...xs)) - Math.max(0, Math.max(...xs) - lim);
+}

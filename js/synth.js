@@ -2,9 +2,8 @@
 //（逐個樂句渲染再拼接，重複的樂句只算一次，所以快很多），
 // 遊戲途中就算骨架偵測佔用主執行緒，音樂也不會斷。
 import { INTRO_BEATS } from './chart.js';
-import { makeStyles } from './styles.js';
+import { makeStyles, QUAL } from './styles.js';
 
-const QUAL = { M: [0, 4, 7, 12], m: [0, 3, 7, 12], M7: [0, 4, 7, 11], Mdom: [0, 4, 7, 10], m7: [0, 3, 7, 10] };
 const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
 const RATE = 44100;
@@ -17,16 +16,22 @@ export async function renderSong(song, seconds, onProgress = () => {}) {
   const plan = [[0, 'intro', 0], ...parts.map((part, p) => [(INTRO_BEATS + p * 8) * spb, part, p % 2]), [(INTRO_BEATS + parts.length * 8) * spb, 'end', 0]];
   const out = new AudioBuffer({ numberOfChannels: 2, length: Math.ceil(seconds * RATE), sampleRate: RATE });
   const mix = [out.getChannelData(0), out.getChannelData(1)];
-  const cache = new Map();
-  for (const [n, [at, part, odd]] of plan.entries()) {
-    const key = part + odd;
-    if (!cache.has(key)) cache.set(key, await renderPart(song, part, odd, phrase + TAIL));
-    const o = Math.round(at * RATE), seg = cache.get(key);
+  // 相同的樂句只渲染一次；最多同時渲染四段，用上多核心
+  const kinds = new Map(plan.map(([, part, odd]) => [part + odd, [part, odd]]));
+  const queue = [...kinds], cache = new Map();
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    while (queue.length) {
+      const [key, [part, odd]] = queue.shift();
+      cache.set(key, await renderPart(song, part, odd, phrase + TAIL));
+      onProgress(cache.size / kinds.size);
+    }
+  }));
+  for (const [at, part, odd] of plan) {
+    const o = Math.round(at * RATE), seg = cache.get(part + odd);
     mix.forEach((d, ch) => {
       const src = seg.getChannelData(ch), len = Math.min(src.length, d.length - o);
       for (let i = 0; i < len; i++) d[o + i] += src[i];
     });
-    onProgress((n + 1) / plan.length);
   }
   // 統一響度；tanh 柔和限幅，不會爆音
   let sum = 0;
@@ -34,6 +39,32 @@ export async function renderSong(song, seconds, onProgress = () => {}) {
   const k = 0.18 / (Math.sqrt(sum / (2 * out.length)) || 1);
   for (const d of mix) for (let i = 0; i < d.length; i++) d[i] = 0.95 * Math.tanh(d[i] * k);
   return out;
+}
+
+// 一秒的固定雜訊，以及濾波後的版本。鼓聲都由它而來，全部歌共用，
+// 比每一下鼓聲都開一個濾波器快得多。
+const noises = new Map();
+function noiseBuffer(type, freq, q = 0.8) {
+  const key = `${type} ${freq} ${q}`;
+  if (noises.has(key)) return noises.get(key);
+  const buf = new AudioBuffer({ numberOfChannels: 1, length: RATE, sampleRate: RATE }), d = buf.getChannelData(0);
+  if (!type) {
+    let seed = 7;
+    for (let i = 0; i < RATE; i++) { seed = (seed * 16807) % 2147483647; d[i] = (seed / 2147483647) * 2 - 1; }
+  } else {
+    // 與 Web Audio 的 BiquadFilterNode 相同的公式；高通和低通的 Q 以分貝計
+    const src = noiseBuffer().getChannelData(0), w = (2 * Math.PI * freq) / RATE, cos = Math.cos(w);
+    const alpha = Math.sin(w) / (2 * (type === 'bandpass' ? q : 10 ** (q / 20)));
+    const [b0, b1, b2] = type === 'bandpass' ? [alpha, 0, -alpha] : type === 'highpass' ? [(1 + cos) / 2, -1 - cos, (1 + cos) / 2] : [(1 - cos) / 2, 1 - cos, (1 - cos) / 2];
+    const a0 = 1 + alpha, a1 = -2 * cos, a2 = 1 - alpha;
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    for (let i = 0; i < RATE; i++) {
+      const x = src[i], y = (b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2) / a0;
+      x2 = x1; x1 = x; y2 = y1; y1 = y; d[i] = y;
+    }
+  }
+  noises.set(key, buf);
+  return buf;
 }
 
 function renderPart(song, part, odd, seconds) {
@@ -53,10 +84,7 @@ function renderPart(song, part, odd, seconds) {
   const wet = ctx.createGain(); wet.gain.value = 0.28;
   echo.connect(fb).connect(echo); echo.connect(wet).connect(music);
 
-  const noise = ctx.createBuffer(1, rate, rate);
-  const nd = noise.getChannelData(0);
-  let seed = 7;
-  for (let i = 0; i < nd.length; i++) { seed = (seed * 16807) % 2147483647; nd[i] = (seed / 2147483647) * 2 - 1; }
+  const noise = noiseBuffer();
 
   const env = (t, peak, a, d, dest) => {
     const g = ctx.createGain();
@@ -73,9 +101,8 @@ function renderPart(song, part, odd, seconds) {
     return o;
   };
   const hiss = (t, len, peak, type, freq, dest = drums, q = 0.8) => {
-    const s = ctx.createBufferSource(); s.buffer = noise;
-    const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
-    s.connect(f).connect(env(t, peak, 0.001, len, dest));
+    const s = ctx.createBufferSource(); s.buffer = noiseBuffer(type, freq, q);
+    s.connect(env(t, peak, 0.001, len, dest));
     s.start(t, (t * 0.37) % 0.5, len + 0.05);
   };
   const kick = (t, v = 0.95) => {
@@ -144,13 +171,33 @@ function renderPart(song, part, odd, seconds) {
     mix.connect(w).connect(f).connect(env(t, v, 0.004, len, music));
     for (const iv of [0, 7, 12]) osc('sawtooth', hz(m + iv), t, len + 0.05, mix, iv);
   };
+  const boom = (t, v = 0.8) => { // hardstyle 失真大鼓
+    const w = ctx.createWaveShaper(); w.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * 5));
+    w.connect(env(t, v, 0.002, spb * 0.62, drums));
+    const o = osc('sine', 240, t, spb * 0.7, w); o.frequency.exponentialRampToValueAtTime(52, t + 0.13);
+    music.gain.setValueAtTime(0.35, t); music.gain.linearRampToValueAtTime(1, t + spb * 0.55);
+  };
   const tom = (t, f, v = 0.6, len = 0.35) => { const o = osc('sine', f * 1.6, t, len + 0.05, env(t, v, 0.002, len, drums)); o.frequency.exponentialRampToValueAtTime(f, t + 0.06); hiss(t, 0.02, v * 0.3, 'lowpass', 900); };
   const gong = (t, v = 0.2) => { for (const [f, k] of [[196, 1], [311, 0.6], [467, 0.45], [733, 0.25]]) osc('sine', f, t, 2, env(t, v * k, 0.004, 1.7, drums)); hiss(t, 0.7, v * 0.8, 'bandpass', 3200); };
   const wail = (t, m, len, v) => { // 飄忽的特雷門琴
     const o = osc('sine', hz(m) * 0.94, t, len + 0.05, env(t, v, 0.05, len, music)); o.frequency.linearRampToValueAtTime(hz(m), t + 0.09);
     const l = ctx.createOscillator(), g = ctx.createGain(); l.frequency.value = 6; g.gain.value = hz(m) * 0.018; l.connect(g).connect(o.frequency); l.start(t); l.stop(t + len);
   };
-  const STYLES = makeStyles({ spb, s16, QUAL, kick, snare, clap, hat, hiss, conga, cow, bass, chord, pluck, lead, vox, hey, sub808, snap, bell, gtr, tom, gong, wail, drums });
+  // 主旋律音色：指定了 voice 的歌用這裡的音色，取代曲風原本的主旋律
+  const VOICES = {
+    ah: (t, m, big) => vox(t, m, 0.3, big ? 0.17 : 0.14, 'a'),
+    oh: (t, m, big) => vox(t, m, 0.34, big ? 0.17 : 0.14, 'o'),
+    eh: (t, m, big) => vox(t, m, 0.17, big ? 0.18 : 0.15, 'e'),
+    duet: (t, m, big) => { vox(t, m, 0.28, 0.14, 'a'); if (big) vox(t, m + 12, 0.24, 0.07, 'o'); },
+    synth: (t, m, big) => lead(t, m, 0.26, big ? 0.085 : 0.06),
+    square: (t, m, big) => pluck(t, m + 12, 0.24, big ? 0.13 : 0.09, 'square'),
+    pluck: (t, m, big) => { pluck(t, m, 0.36, big ? 0.2 : 0.16); if (big) pluck(t, m + 12, 0.24, 0.07, 'sawtooth'); },
+    bell: (t, m, big) => bell(t, m, big ? 0.15 : 0.11),
+    brass: (t, m, big) => { lead(t, m, 0.24, big ? 0.075 : 0.05); lead(t, m - 12, 0.24, big ? 0.06 : 0.045); },
+    flute: (t, m, big) => { wail(t, m + 12, 0.34, big ? 0.13 : 0.1); hiss(t, 0.08, 0.025, 'bandpass', 3000, music); },
+    wail: (t, m, big) => { wail(t, m, 0.42, big ? 0.17 : 0.13); lead(t, m, 0.3, 0.02); },
+  };
+  const STYLES = makeStyles({ spb, s16, kick, snare, clap, hat, hiss, conga, cow, bass, chord, pluck, lead, vox, hey, sub808, snap, bell, gtr, boom, tom, gong, wail, drums });
 
   if (part === 'intro') { // 鼓聲入，最後 4 拍倒數
   for (let b = 0; b < INTRO_BEATS; b++) {
@@ -174,7 +221,8 @@ function renderPart(song, part, odd, seconds) {
       const t = s * s16, beat = s >> 2, sub = s % 4;
       const [root, q] = song.chords[part][Math.floor(s / 8)];
       const fill = odd && s >= 28;
-      const note = s % 2 === 0 && mel[s >> 1] > '.' ? degree(+mel[s >> 1]) : null;
+      let note = s % 2 === 0 && mel[s >> 1] > '.' ? degree(+mel[s >> 1]) : null;
+      if (note && song.voice) { VOICES[song.voice](t, note, big); note = null; }
       if (STYLES[song.style]) STYLES[song.style]({ s, t, beat, sub, root, q, big, brk, pre, odd, note });
       else if (sub === 0 && !(brk && beat % 2)) kick(t);
       if (fill) snare(t, 0.22 + (s - 28) * 0.09);
@@ -185,7 +233,7 @@ function renderPart(song, part, odd, seconds) {
         if (s % 2 === 0) bass(t, root + (s % 4 ? 12 : 0), s16 * 1.7);
         if ([2, 5, 10, 13].includes(s % 16)) chord(t, root, q, 0.16, 'sawtooth', big ? 0.075 : 0.05, 2600);
         if (big && s % 16 === 0) chord(t, root + 12, q, spb * 2, 'sawtooth', 0.022, 3800);
-        if (mel[s >> 1] > '.' && s % 2 === 0) lead(t, degree(+mel[s >> 1]), 0.26, big ? 0.075 : 0.045);
+        if (!song.voice && mel[s >> 1] > '.' && s % 2 === 0) lead(t, degree(+mel[s >> 1]), 0.26, big ? 0.075 : 0.045);
       } else if (song.style === 'synth') {
         if (sub === 0 && beat % 2) { snare(t); clap(t, 0.25); }
         if (s % 2 === 0) hat(t, false, 0.12);
@@ -193,7 +241,7 @@ function renderPart(song, part, odd, seconds) {
         if (s % 8 === 0) chord(t, root, q, spb * 1.9, 'sawtooth', big ? 0.04 : 0.028, 1500);
         const arp = QUAL[q][[0, 1, 2, 3, 2, 1][s % 6]];
         if (!brk || s % 2 === 0) pluck(t, root + 24 + arp + (big ? 12 : 0), 0.14, 0.055, 'square');
-        if (mel[s >> 1] > '.' && s % 2 === 0) lead(t, degree(+mel[s >> 1]), 0.42, 0.075);
+        if (!song.voice && mel[s >> 1] > '.' && s % 2 === 0) lead(t, degree(+mel[s >> 1]), 0.42, 0.075);
       } else {
         if (sub === 0 && beat % 2) clap(t, 0.42);
         hat(t, sub === 2, sub === 2 ? 0.15 : 0.06);
@@ -201,7 +249,7 @@ function renderPart(song, part, odd, seconds) {
         if ([0, 3, 6, 10, 12].includes(s % 16)) cow(t);
         if ([0, 3, 6, 8, 11, 14].includes(s % 16)) bass(t, root - (root > 46 ? 12 : 0) + ([6, 14].includes(s % 16) ? 7 : 0), s16 * 2, 0.4);
         if ([0, 3, 6, 10, 12, 14].includes(s % 16)) QUAL[q].slice(0, 3).forEach((iv) => pluck(t, root + 12 + iv + (root < 44 ? 12 : 0), 0.2, 0.06));
-        if (mel[s >> 1] > '.' && s % 2 === 0) { pluck(t, degree(+mel[s >> 1]), 0.35, 0.16); if (big) lead(t, degree(+mel[s >> 1]) , 0.2, 0.03); }
+        if (!song.voice && mel[s >> 1] > '.' && s % 2 === 0) { pluck(t, degree(+mel[s >> 1]), 0.35, 0.16); if (big) lead(t, degree(+mel[s >> 1]) , 0.2, 0.03); }
       }
     }
     if (!odd) hiss(0, 1.1, 0.16, 'highpass', 5000);
